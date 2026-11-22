@@ -1,0 +1,2104 @@
+{
+  "date": "2026-11-22",
+  "summary": {
+    "normalizedClaimKeys": 153016,
+    "exactOrSuffixRules": 142830,
+    "redundantSameSideChildren": 10186,
+    "regexRules": 160,
+    "conflictingIdenticalDomainClaims": {
+      "cn": 1140,
+      "auto": 187,
+      "foreign": 154,
+      "internal": 1
+    },
+    "mainlandIPv4": 6297,
+    "mainlandIPv6": 3563,
+    "verifiedDomainBoundaries": 305822,
+    "resolvers": 29,
+    "resolverIPs": 269,
+    "resolverExactHosts": 58,
+    "resolverSuffixes": 7,
+    "sha256": "e9744ff9ad310b8b32a6eb175c00db6fbf5d096983210569b327cee319a9754d",
+    "bytes": 3863632
+  },
+  "method": [
+    "相同语义域名规范化，再按精确域名和后缀分别去重。同出口的被覆盖子域省略。更具体的异出口子域和仅匹配根域的例外保留。",
+    "优先采用明确的区域标记，核心地理库优先于补充的代理推荐列表。相同规则仍有同级冲突时按目标地址确定出口。",
+    "GitHub 主站和资源域名、校园内网 DNS 有独立规则。海外无 IPv6 默认路由，海外 IPv6 字面地址拒绝。",
+    "校园私有解析器只用于内网和教育网域名。常见加密 DNS 端点纳入分流，实际公共查询使用精选上游。未命中域名先通过热点查地址。",
+    "DNS 加速列表表示大陆解析有益，不能证明公司注册地或当前 CDN 节点位置。域名和 IP 分类均有时效性。"
+  ],
+  "sources": [
+    {
+      "repo": "MetaCubeX/meta-rules-dat",
+      "asset": "geosite.dat",
+      "version": "f3c812731fa7e0a61000db1f876f508b407364e2",
+      "published": "2026-11-22T02:28:45Z",
+      "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/f3c812731fa7e0a61000db1f876f508b407364e2/geosite.dat",
+      "sha256": "7772be22495e316b22bec388b3ae4b3f3869fcb09cc1912c4bedc4095ca1572c",
+      "groups": 1567,
+      "processed": {
+        "cn": 119015,
+        "foreign": 28061,
+        "private": 133
+      },
+      "geographicalTags": {
+        "cn": 110177,
+        "tld-cn": 49,
+        "private": 133,
+        "geolocation-!cn": 27378,
+        "apple-cn": 165,
+        "geolocation-cn": 5456
+      },
+      "added": {
+        "cn": 112675,
+        "foreign": 27713,
+        "private": 133
+      }
+    },
+    {
+      "repo": "Loyalsoldier/v2ray-rules-dat",
+      "asset": "geosite.dat",
+      "version": "202611212204",
+      "published": "2026-11-21T22:04:56Z",
+      "url": "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/202611212204/geosite.dat",
+      "sha256": "95f47f3b6a848db9979e8bd8daff9b213b7b159b803519c86038ac30aab2b5c2",
+      "groups": 1564,
+      "processed": {
+        "cn": 119088,
+        "foreign": 28104,
+        "private": 133
+      },
+      "geographicalTags": {
+        "private": 133,
+        "tld-cn": 49,
+        "geolocation-cn": 5456,
+        "apple-cn": 165,
+        "cn": 110258,
+        "geolocation-!cn": 27421
+      },
+      "added": {
+        "cn": 1757,
+        "foreign": 46,
+        "private": 0
+      }
+    },
+    {
+      "repo": "v2fly/domain-list-community",
+      "asset": "dlc.dat",
+      "version": "20261122062944",
+      "published": "2026-11-22T06:29:53Z",
+      "url": "https://github.com/v2fly/domain-list-community/releases/download/20261122062944/dlc.dat",
+      "sha256": "29b46dae5d10e8f6bad5ee15bc1ad34107946b552f4e52218681079d56c50854",
+      "groups": 1557,
+      "processed": {
+        "cn": 19564,
+        "foreign": 25799,
+        "private": 133
+      },
+      "geographicalTags": {
+        "cn": 6765,
+        "geolocation-!cn": 25117,
+        "geolocation-cn": 8468,
+        "private": 133,
+        "tld-cn": 49
+      },
+      "added": {
+        "cn": 1189,
+        "foreign": 1397,
+        "private": 0
+      }
+    },
+    {
+      "name": "ChinaMax.list",
+      "sha": "2d4562d8688ed08165258d3e72b00e41a5685d17",
+      "size": 3398957,
+      "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/ChinaMax/ChinaMax.list",
+      "sha256": "6ec5fb9a4ae5cbb621b4435641feb24714b6f4bf8a78af7ae66693b6d6ce3b40",
+      "declaredDate": "2026-10-28 05:43:05",
+      "records": 123062,
+      "otherTypes": {
+        "DOMAIN-KEYWORD": 13,
+        "IP-CIDR": 8244,
+        "IP-CIDR6": 4312,
+        "PROCESS-NAME": 14,
+        "IP-ASN": 1
+      }
+    },
+    {
+      "name": "Global.list",
+      "sha": "2c6ec1d35c51fd39a91e0c1f6b3318abd5d16e44",
+      "size": 1013835,
+      "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Global/Global.list",
+      "sha256": "6dbfdc19293753fbe874dea6dec0f2a46427d6fe4e98e644854daa0180ced3ba",
+      "declaredDate": "2026-10-28 05:42:04",
+      "records": 35278,
+      "otherTypes": {
+        "DOMAIN-KEYWORD": 36,
+        "IP-CIDR": 115,
+        "IP-CIDR6": 4,
+        "PROCESS-NAME": 1
+      }
+    },
+    {
+      "name": "accelerated.conf",
+      "sha": "6eeb91705d910528aa361399d1ad668d37c5b5ec",
+      "size": 4013247,
+      "url": "https://raw.githubusercontent.com/felixonmars/dnsmasq-china-list/master/accelerated-domains.china.conf",
+      "sha256": "614aa9da0bc26c4d956778ffc0657ac21cfde87f869d5c2430d660d5dd1dbb59",
+      "records": 109506,
+      "otherTypes": {}
+    },
+    {
+      "name": "meta-cn.list",
+      "origin": "MetaCubeX/meta-rules-dat",
+      "branch": "meta",
+      "revision": "ca7d9d641cf31a25d465861d8af0352e6721b6e0",
+      "revisionDate": "2026-11-22T02:29:38Z",
+      "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/ca7d9d641cf31a25d465861d8af0352e6721b6e0/geo/geoip/cn.list",
+      "bytes": 154100,
+      "sha256": "f6b39dc8dcf094cdc06c7dc1ce07270f0987093a9d1323c7cb4e33951bf0fccc"
+    },
+    {
+      "name": "meta-hk.list",
+      "origin": "MetaCubeX/meta-rules-dat",
+      "branch": "meta",
+      "revision": "ca7d9d641cf31a25d465861d8af0352e6721b6e0",
+      "revisionDate": "2026-11-22T02:29:38Z",
+      "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/ca7d9d641cf31a25d465861d8af0352e6721b6e0/geo/geoip/hk.list",
+      "bytes": 275102,
+      "sha256": "77b9991d6b8d347595c79116c88576a4a9e8b56f8410071ac621a8a94e4f6501"
+    },
+    {
+      "name": "meta-mo.list",
+      "origin": "MetaCubeX/meta-rules-dat",
+      "branch": "meta",
+      "revision": "ca7d9d641cf31a25d465861d8af0352e6721b6e0",
+      "revisionDate": "2026-11-22T02:29:38Z",
+      "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/ca7d9d641cf31a25d465861d8af0352e6721b6e0/geo/geoip/mo.list",
+      "bytes": 14826,
+      "sha256": "28857a5c734aec5a09d07285b41f572e16aa9555b8cd2f852b68c82a38de1ca0"
+    },
+    {
+      "name": "meta-tw.list",
+      "origin": "MetaCubeX/meta-rules-dat",
+      "branch": "meta",
+      "revision": "ca7d9d641cf31a25d465861d8af0352e6721b6e0",
+      "revisionDate": "2026-11-22T02:29:38Z",
+      "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/ca7d9d641cf31a25d465861d8af0352e6721b6e0/geo/geoip/tw.list",
+      "bytes": 90778,
+      "sha256": "f5f56e54cb68037a2219ae017269e85e3d30843aa3954b57aa977d4bc86e6811"
+    },
+    {
+      "name": "operator4.list",
+      "origin": "gaoyifan/china-operator-ip",
+      "branch": "ip-lists",
+      "revision": "5b9aaa3515a9991eb17c39a9c0d3070312bd5e9a",
+      "revisionDate": "2026-11-21T10:20:45Z",
+      "url": "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/5b9aaa3515a9991eb17c39a9c0d3070312bd5e9a/china.txt",
+      "bytes": 96744,
+      "sha256": "ee34fdef478b7575b05833c8b0d20a006e17f2e78b3809a7f8e526d3b3e66ab8"
+    },
+    {
+      "name": "operator6.list",
+      "origin": "gaoyifan/china-operator-ip",
+      "branch": "ip-lists",
+      "revision": "5b9aaa3515a9991eb17c39a9c0d3070312bd5e9a",
+      "revisionDate": "2026-11-21T10:20:45Z",
+      "url": "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/5b9aaa3515a9991eb17c39a9c0d3070312bd5e9a/china6.txt",
+      "bytes": 57334,
+      "sha256": "e63457ef3d101667007e50bb8aa8b08d73316f3b47c7bd4ec9ae108e36464ed6"
+    },
+    {
+      "name": "ipip.list",
+      "origin": "17mon/china_ip_list",
+      "branch": "master",
+      "revision": "ad969874df17c5e15e437c682cd928309db5059c",
+      "revisionDate": "2025-03-04T12:11:58Z",
+      "url": "https://raw.githubusercontent.com/17mon/china_ip_list/ad969874df17c5e15e437c682cd928309db5059c/china_ip_list.txt",
+      "bytes": 117795,
+      "sha256": "1e855b2493221becffe6261c97efce005f2cea65bf506e3c6ca1687d7e7551ad"
+    },
+    {
+      "name": "routes.list",
+      "origin": "misakaio/chnroutes2",
+      "branch": "master",
+      "revision": "b98bb6d72ead8c9a2ac738a1ae9d163ebdce1d71",
+      "revisionDate": "2026-11-22T08:00:03Z",
+      "url": "https://raw.githubusercontent.com/misakaio/chnroutes2/b98bb6d72ead8c9a2ac738a1ae9d163ebdce1d71/chnroutes.txt",
+      "bytes": 60792,
+      "sha256": "b70d6faea16d331c0f0ddd436e681353490c5cf31805dd2f263c1a6ecb33631b"
+    },
+    {
+      "name": "DB-IP Country Lite",
+      "revisionDate": "2026-11-01",
+      "url": "https://download.db-ip.com/free/dbip-country-lite-2026-11.csv.gz",
+      "bytes": 4623153,
+      "sha256": "e5c8459d638a272ece7f4d7cfa49dce18d91b4f403f6940ba9249bf0db3781fd",
+      "officialUncompressedSHA1": "e2061015c43ec91c94a12191a6a613279eb94c0c",
+      "credit": "IP Geolocation by DB-IP (https://db-ip.com), CC BY 4.0",
+      "totalRanges": 732796
+    }
+  ],
+  "ipMethod": "Mainland GeoIP baseline (MetaCubeX CN) extended only where gaoyifan china and DB-IP Country Lite CN agree. Subtract specific MetaCubeX HK, MO and TW ranges and reserved/special-use ranges. Collapse exact integer interval union without introducing new addresses. Misaka chnroutes2 and 17mon/IPIP are comparison-only.",
+  "ipStats": {
+    "counts": {
+      "ipipAuditOverlap": {
+        "4": 342659080
+      },
+      "misakaAuditOverlap": {
+        "4": 281773627
+      },
+      "primaryOverlapsExcludedRegions": {
+        "4": 134338,
+        "6": 1.9999259907671787e+28
+      },
+      "candidateAddressesBlockedByRegion": {
+        "4": 134338,
+        "6": 1.9999259907671787e+28
+      },
+      "addedAddresses": {
+        "4": 5632,
+        "6": 1.2089258196146292e+24
+      },
+      "finalPrefixes": {
+        "4": 6297,
+        "6": 3563
+      },
+      "finalAddresses": {
+        "4": 344206139,
+        "6": 5.431068790568326e+33
+      }
+    },
+    "sourceInputRowsByFamily": {
+      "DB-IP-CN": {
+        "v4": 5314,
+        "v6": 4661
+      },
+      "DB-IP-HK": {
+        "v4": 8795,
+        "v6": 4127
+      },
+      "DB-IP-MO": {
+        "v4": 76,
+        "v6": 388
+      },
+      "DB-IP-TW": {
+        "v4": 4711,
+        "v6": 1561
+      },
+      "ipip.list": {
+        "v4": 7456,
+        "v6": 0
+      },
+      "meta-cn.list": {
+        "v4": 6221,
+        "v6": 3444
+      },
+      "meta-hk.list": {
+        "v4": 11284,
+        "v6": 4737
+      },
+      "meta-mo.list": {
+        "v4": 124,
+        "v6": 627
+      },
+      "meta-tw.list": {
+        "v4": 2509,
+        "v6": 2470
+      },
+      "operator4.list": {
+        "v4": 6219,
+        "v6": 0
+      },
+      "operator6.list": {
+        "v4": 0,
+        "v6": 3444
+      },
+      "routes.list": {
+        "v4": 3902,
+        "v6": 0
+      },
+      "special": {
+        "v4": 15,
+        "v6": 7
+      }
+    },
+    "rawCIDRRowsMainAndOperator": 19328,
+    "distinctCIDRRowsMainAndOperator": 9693
+  },
+  "domainInput": {
+    "rawAccepted": {
+      "cn": 257667,
+      "foreign": 81964,
+      "private": 399
+    },
+    "counts": {
+      "cn": {
+        "exact": 620,
+        "suffix": 114993,
+        "regex": 8,
+        "keyword": 0
+      },
+      "foreign": {
+        "exact": 1440,
+        "suffix": 27558,
+        "regex": 158,
+        "keyword": 0
+      },
+      "private": {
+        "exact": 14,
+        "suffix": 118,
+        "regex": 1,
+        "keyword": 0
+      },
+      "cnPreferred": {
+        "exact": 575,
+        "suffix": 650,
+        "regex": 8,
+        "keyword": 0
+      },
+      "foreignPreferred": {
+        "exact": 18,
+        "suffix": 384,
+        "regex": 0,
+        "keyword": 0
+      },
+      "cnTld": {
+        "exact": 0,
+        "suffix": 49,
+        "regex": 0,
+        "keyword": 0
+      },
+      "foreignTld": {
+        "exact": 0,
+        "suffix": 829,
+        "regex": 0,
+        "keyword": 0
+      }
+    },
+    "removedWithinSide": {
+      "cn": 142046,
+      "foreign": 52808,
+      "private": 266
+    },
+    "sameTypedCrossSide": {
+      "exact": 533,
+      "suffix": 902,
+      "regex": 7,
+      "keyword": 0
+    },
+    "nested": {
+      "cn": {
+        "count": 635,
+        "examples": [
+          {
+            "type": "exact",
+            "value": "activation-v2.kaspersky.com",
+            "ancestor": "kaspersky.com"
+          },
+          {
+            "type": "exact",
+            "value": "activation-v2.geo.kaspersky.com",
+            "ancestor": "kaspersky.com"
+          },
+          {
+            "type": "exact",
+            "value": "activate.activation-v2.kaspersky.com",
+            "ancestor": "kaspersky.com"
+          },
+          {
+            "type": "exact",
+            "value": "refresh-bkg.activation-v2.kaspersky.com",
+            "ancestor": "kaspersky.com"
+          },
+          {
+            "type": "exact",
+            "value": "crl.kaspersky.com",
+            "ancestor": "kaspersky.com"
+          },
+          {
+            "type": "exact",
+            "value": "dc1.ksn.kaspersky-labs.com",
+            "ancestor": "kaspersky-labs.com"
+          },
+          {
+            "type": "exact",
+            "value": "dc1-cert.ksn.kaspersky-labs.com",
+            "ancestor": "kaspersky-labs.com"
+          },
+          {
+            "type": "exact",
+            "value": "dc1-file.ksn.kaspersky-labs.com",
+            "ancestor": "kaspersky-labs.com"
+          },
+          {
+            "type": "exact",
+            "value": "dc1-pp.ksn.kaspersky-labs.com",
+            "ancestor": "kaspersky-labs.com"
+          },
+          {
+            "type": "exact",
+            "value": "dc1-st.ksn.kaspersky-labs.com",
+            "ancestor": "kaspersky-labs.com"
+          },
+          {
+            "type": "exact",
+            "value": "dnl-00.geo.kaspersky.com",
+            "ancestor": "kaspersky.com"
+          },
+          {
+            "type": "exact",
+            "value": "dnl-01.geo.kaspersky.com",
+            "ancestor": "kaspersky.com"
+          }
+        ]
+      },
+      "foreign": {
+        "count": 918,
+        "examples": [
+          {
+            "type": "exact",
+            "value": "upos-hz-mirrorakam.akamaized.net",
+            "ancestor": "upos-hz-mirrorakam.akamaized.net"
+          },
+          {
+            "type": "exact",
+            "value": "community.oneplus.com",
+            "ancestor": "oneplus.com"
+          },
+          {
+            "type": "exact",
+            "value": "wetv.qq.com",
+            "ancestor": "qq.com"
+          },
+          {
+            "type": "exact",
+            "value": "databank.worldbank.org",
+            "ancestor": "worldbank.org"
+          },
+          {
+            "type": "exact",
+            "value": "gitlab-assets.oss-cn-hongkong.aliyuncs.com",
+            "ancestor": "aliyuncs.com"
+          },
+          {
+            "type": "exact",
+            "value": "licdn.cn.cdn20.com",
+            "ancestor": "cdn20.com"
+          },
+          {
+            "type": "exact",
+            "value": "muse.jhu.edu",
+            "ancestor": "jhu.edu"
+          },
+          {
+            "type": "exact",
+            "value": "rsshub.henry.wang",
+            "ancestor": "wang"
+          },
+          {
+            "type": "exact",
+            "value": "scholar.google.cn",
+            "ancestor": "google.cn"
+          },
+          {
+            "type": "exact",
+            "value": "hk-global-bgp.hkg.speedtest.yecaoyun.com",
+            "ancestor": "yecaoyun.com"
+          },
+          {
+            "type": "exact",
+            "value": "a1.mzstatic.com",
+            "ancestor": "mzstatic.com"
+          },
+          {
+            "type": "exact",
+            "value": "a2.mzstatic.com",
+            "ancestor": "mzstatic.com"
+          }
+        ]
+      }
+    },
+    "rejectedRows": 0
+  },
+  "supplementsAndInput": {
+    "geosite-cn": 115610,
+    "geosite-foreign": 28998,
+    "geosite-cnPreferred": 1225,
+    "geosite-foreignPreferred": 402,
+    "geosite-private": 132,
+    "ChinaMax.list": 110476,
+    "Global.list": 35118,
+    "accelerated.conf": 109503,
+    "local-policy": 4,
+    "github-policy": 13,
+    "dns-endpoints": 65
+  },
+  "skipped": {
+    "unverifiedPublicTopLevel": 7,
+    "supplementWouldBroadenExact": 5
+  },
+  "resolverCatalog": [
+    {
+      "name": "阿里云公共 DNS",
+      "side": "cn",
+      "domains": [
+        "dns.alidns.com"
+      ],
+      "suffixes": [],
+      "ips": [
+        "223.5.5.5",
+        "223.6.6.6",
+        "2400:3200::1",
+        "2400:3200:baba::1"
+      ],
+      "url": "https://www.alidns.com/",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "腾讯 DNSPod",
+      "side": "cn",
+      "domains": [
+        "doh.pub",
+        "dot.pub"
+      ],
+      "suffixes": [],
+      "ips": [
+        "119.29.29.29",
+        "119.28.28.28",
+        "2402:4e00::",
+        "2402:4e00:1::"
+      ],
+      "url": "https://cloud.tencent.com/document/product/302/110786",
+      "alsoSources": [
+        "https://developer.cloud.tencent.com/article/2278900"
+      ],
+      "note": "119.28.28.28 是 DNSPod 团队公布的旧公共地址。地理库将其所在前缀列入香港，作为已知任播解析器在本策略中按 DNSPod 服务走校园网；新配置上游优先使用官网现行端点。"
+    },
+    {
+      "name": "114DNS",
+      "side": "cn",
+      "domains": [],
+      "suffixes": [],
+      "ips": [
+        "114.114.114.114",
+        "114.114.115.115",
+        "114.114.114.119",
+        "114.114.115.119",
+        "114.114.114.110",
+        "114.114.115.110"
+      ],
+      "url": "https://safe.114dns.com/",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "百度公共 DNS",
+      "side": "cn",
+      "domains": [],
+      "suffixes": [],
+      "ips": [
+        "180.76.76.76",
+        "2400:da00::6666"
+      ],
+      "url": "https://dudns.baidu.com/support/localdns/Address/index.html",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "360 安全 DNS",
+      "side": "cn",
+      "domains": [
+        "doh.360.cn",
+        "dot.360.cn"
+      ],
+      "suffixes": [],
+      "ips": [
+        "101.226.4.6",
+        "218.30.118.6",
+        "123.125.81.6",
+        "140.207.198.6"
+      ],
+      "url": "https://sdns.360.net/dnsPublic.html",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "CNNIC SDNS",
+      "side": "cn",
+      "domains": [],
+      "suffixes": [],
+      "ips": [
+        "1.2.4.8",
+        "210.2.4.8"
+      ],
+      "url": "https://www.cnnic.cn/n4/2026/0105/c221-11459.html",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "Cloudflare 1.1.1.1",
+      "side": "foreign",
+      "domains": [
+        "one.one.one.one"
+      ],
+      "suffixes": [
+        "cloudflare-dns.com"
+      ],
+      "ips": [
+        "1.1.1.1",
+        "1.0.0.1",
+        "1.1.1.2",
+        "1.0.0.2",
+        "1.1.1.3",
+        "1.0.0.3",
+        "2606:4700:4700::1111",
+        "2606:4700:4700::1001",
+        "2606:4700:4700::1112",
+        "2606:4700:4700::1002",
+        "2606:4700:4700::1113",
+        "2606:4700:4700::1003",
+        "2606:4700:4700::64",
+        "2606:4700:4700::6400"
+      ],
+      "url": "https://developers.cloudflare.com/1.1.1.1/ip-addresses/",
+      "alsoSources": [
+        "https://developers.cloudflare.com/1.1.1.1/infrastructure/network-operators/",
+        "https://developers.cloudflare.com/1.1.1.1/infrastructure/ipv6-networks/"
+      ],
+      "note": ""
+    },
+    {
+      "name": "Google Public DNS",
+      "side": "foreign",
+      "domains": [
+        "dns.google",
+        "dns64.dns.google",
+        "8888.google",
+        "dns.google.com"
+      ],
+      "suffixes": [],
+      "ips": [
+        "8.8.8.8",
+        "8.8.4.4",
+        "2001:4860:4860::8888",
+        "2001:4860:4860::8844",
+        "2001:4860:4860::64",
+        "2001:4860:4860::6464"
+      ],
+      "url": "https://developers.google.com/speed/public-dns/docs/using/",
+      "alsoSources": [
+        "https://developers.google.com/speed/public-dns/docs/doh",
+        "https://developers.google.com/speed/public-dns/docs/dns64",
+        "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc"
+      ],
+      "note": ""
+    },
+    {
+      "name": "Quad9",
+      "side": "foreign",
+      "domains": [
+        "dns.quad9.net",
+        "dns10.quad9.net",
+        "dns11.quad9.net",
+        "dns12.quad9.net"
+      ],
+      "suffixes": [],
+      "ips": [
+        "9.9.9.9",
+        "149.112.112.112",
+        "2620:fe::fe",
+        "2620:fe::9",
+        "9.9.9.10",
+        "149.112.112.10",
+        "2620:fe::10",
+        "2620:fe::fe:10",
+        "9.9.9.11",
+        "149.112.112.11",
+        "2620:fe::11",
+        "2620:fe::fe:11",
+        "9.9.9.12",
+        "149.112.112.12",
+        "2620:fe::12",
+        "2620:fe::fe:12"
+      ],
+      "url": "https://docs.quad9.net/services/",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "Cisco OpenDNS / Umbrella",
+      "side": "foreign",
+      "domains": [
+        "dns.opendns.com",
+        "dns.umbrella.com",
+        "familyshield.opendns.com",
+        "sandbox.opendns.com",
+        "doh.umbrella.com",
+        "doh.opendns.com",
+        "doh.familyshield.opendns.com"
+      ],
+      "suffixes": [],
+      "ips": [
+        "208.67.222.222",
+        "208.67.220.220",
+        "2620:119:35::35",
+        "2620:119:53::53",
+        "208.67.222.123",
+        "208.67.220.123",
+        "2620:119:35::123",
+        "2620:119:53::123",
+        "208.67.222.2",
+        "208.67.220.2",
+        "2620:0:ccc::2",
+        "2620:0:ccd::2",
+        "146.112.41.5",
+        "146.112.41.2"
+      ],
+      "url": "https://umbrella.cisco.com/blog/enhancing-support-dns-encryption-with-dns-over-https",
+      "alsoSources": [
+        "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc"
+      ],
+      "note": ""
+    },
+    {
+      "name": "AdGuard DNS",
+      "side": "foreign",
+      "domains": [
+        "dns.adguard-dns.com",
+        "unfiltered.adguard-dns.com",
+        "family.adguard-dns.com"
+      ],
+      "suffixes": [],
+      "ips": [
+        "94.140.14.14",
+        "94.140.15.15",
+        "94.140.14.140",
+        "94.140.14.141",
+        "94.140.14.15",
+        "94.140.15.16",
+        "2a10:50c0::ad1:ff",
+        "2a10:50c0::ad2:ff",
+        "2a10:50c0::1:ff",
+        "2a10:50c0::2:ff",
+        "2a10:50c0::bad1:ff",
+        "2a10:50c0::bad2:ff"
+      ],
+      "url": "https://adguard-dns.io/en/public-dns.html",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "NextDNS",
+      "side": "foreign",
+      "domains": [],
+      "suffixes": [
+        "dns.nextdns.io",
+        "dns1.nextdns.io",
+        "dns2.nextdns.io"
+      ],
+      "ips": [
+        "45.90.28.0",
+        "45.90.30.0",
+        "2a07:a8c0::",
+        "2a07:a8c1::"
+      ],
+      "url": "https://github.com/nextdns/diag/blob/main/main.go",
+      "alsoSources": [
+        "https://github.com/nextdns/nextdns/wiki/pfSense",
+        "https://help.nextdns.io/t/35yz6jp/unidentified-devices-what-are-and-how-to"
+      ],
+      "note": "含配置标识子域；个性化 IPv4/IPv6 地址可能有别于基本任播地址。"
+    },
+    {
+      "name": "Control D Free DNS",
+      "side": "foreign",
+      "domains": [],
+      "suffixes": [
+        "freedns.controld.com"
+      ],
+      "ips": [
+        "76.76.2.0",
+        "76.76.10.0",
+        "2606:1a40::",
+        "2606:1a40:1::",
+        "76.76.2.1",
+        "76.76.10.1",
+        "2606:1a40::1",
+        "2606:1a40:1::1",
+        "76.76.2.2",
+        "76.76.10.2",
+        "2606:1a40::2",
+        "2606:1a40:1::2",
+        "76.76.2.3",
+        "76.76.10.3",
+        "2606:1a40::3",
+        "2606:1a40:1::3",
+        "76.76.2.4",
+        "76.76.10.4",
+        "2606:1a40::4",
+        "2606:1a40:1::4",
+        "76.76.2.5",
+        "76.76.10.5",
+        "2606:1a40::5",
+        "2606:1a40:1::5",
+        "76.76.2.32",
+        "76.76.10.32",
+        "2606:1a40::32",
+        "2606:1a40:1::32",
+        "76.76.2.33",
+        "76.76.10.33",
+        "2606:1a40::33",
+        "2606:1a40:1::33",
+        "76.76.2.35",
+        "76.76.10.35",
+        "2606:1a40::35",
+        "2606:1a40:1::35",
+        "76.76.2.37",
+        "76.76.10.37",
+        "2606:1a40::37",
+        "2606:1a40:1::37",
+        "76.76.2.38",
+        "76.76.10.38",
+        "2606:1a40::38",
+        "2606:1a40:1::38",
+        "76.76.2.39",
+        "76.76.10.39",
+        "2606:1a40::39",
+        "2606:1a40:1::39",
+        "76.76.2.40",
+        "76.76.10.40",
+        "2606:1a40::40",
+        "2606:1a40:1::40",
+        "76.76.2.41",
+        "76.76.10.41",
+        "2606:1a40::41",
+        "2606:1a40:1::41",
+        "76.76.2.42",
+        "76.76.10.42",
+        "2606:1a40::42",
+        "2606:1a40:1::42",
+        "76.76.2.44",
+        "76.76.10.44",
+        "2606:1a40::44",
+        "2606:1a40:1::44",
+        "76.76.2.45",
+        "76.76.10.45",
+        "2606:1a40::45",
+        "2606:1a40:1::45",
+        "76.76.2.46",
+        "76.76.10.46",
+        "2606:1a40::46",
+        "2606:1a40:1::46",
+        "76.76.2.48",
+        "76.76.10.48",
+        "2606:1a40::48",
+        "2606:1a40:1::48"
+      ],
+      "url": "https://docs.controld.com/docs/free-dns",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "DNS.SB",
+      "side": "foreign",
+      "domains": [
+        "dns.sb",
+        "doh.dns.sb",
+        "dot.sb"
+      ],
+      "suffixes": [
+        "doh.sb"
+      ],
+      "ips": [
+        "185.222.222.222",
+        "45.11.45.11",
+        "2a09::",
+        "2a11::"
+      ],
+      "url": "https://dns.sb/doh/",
+      "alsoSources": [
+        "https://dns.sb/dot/"
+      ],
+      "note": ""
+    },
+    {
+      "name": "Mullvad DNS",
+      "side": "foreign",
+      "domains": [],
+      "suffixes": [
+        "dns.mullvad.net"
+      ],
+      "ips": [
+        "194.242.2.2",
+        "2a07:e340::2",
+        "194.242.2.3",
+        "2a07:e340::3",
+        "194.242.2.4",
+        "2a07:e340::4",
+        "194.242.2.5",
+        "2a07:e340::5",
+        "194.242.2.6",
+        "2a07:e340::6",
+        "194.242.2.9",
+        "2a07:e340::9"
+      ],
+      "url": "https://mullvad.net/en/help/dns-over-https-and-dns-over-tls",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "CleanBrowsing",
+      "side": "foreign",
+      "domains": [
+        "doh.cleanbrowsing.org",
+        "security-filter-dns.cleanbrowsing.org",
+        "adult-filter-dns.cleanbrowsing.org",
+        "family-filter-dns.cleanbrowsing.org"
+      ],
+      "suffixes": [],
+      "ips": [
+        "185.228.168.168",
+        "185.228.169.168",
+        "185.228.168.10",
+        "185.228.169.11",
+        "185.228.168.9",
+        "185.228.169.9",
+        "2a0d:2a00:1::",
+        "2a0d:2a00:2::",
+        "2a0d:2a00:1::1",
+        "2a0d:2a00:2::1",
+        "2a0d:2a00:1::2",
+        "2a0d:2a00:2::2"
+      ],
+      "url": "https://cleanbrowsing.org/filters",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "Yandex DNS",
+      "side": "foreign",
+      "domains": [
+        "common.dot.dns.yandex.net",
+        "safe.dot.dns.yandex.net",
+        "family.dot.dns.yandex.net"
+      ],
+      "suffixes": [],
+      "ips": [
+        "77.88.8.8",
+        "77.88.8.1",
+        "77.88.8.88",
+        "77.88.8.2",
+        "77.88.8.7",
+        "77.88.8.3",
+        "2a02:6b8::feed:ff",
+        "2a02:6b8:0:1::feed:ff",
+        "2a02:6b8::feed:bad",
+        "2a02:6b8:0:1::feed:bad",
+        "2a02:6b8::feed:a11",
+        "2a02:6b8:0:1::feed:a11"
+      ],
+      "url": "https://dns.yandex.com/",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "DNS4EU",
+      "side": "foreign",
+      "domains": [
+        "protective.joindns4.eu",
+        "child.joindns4.eu",
+        "noads.joindns4.eu",
+        "child-noads.joindns4.eu",
+        "unfiltered.joindns4.eu"
+      ],
+      "suffixes": [],
+      "ips": [
+        "86.54.11.1",
+        "2a13:1001::86:54:11:1",
+        "86.54.11.201",
+        "2a13:1001::86:54:11:201",
+        "86.54.11.12",
+        "2a13:1001::86:54:11:12",
+        "86.54.11.212",
+        "2a13:1001::86:54:11:212",
+        "86.54.11.13",
+        "2a13:1001::86:54:11:13",
+        "86.54.11.213",
+        "2a13:1001::86:54:11:213",
+        "86.54.11.11",
+        "2a13:1001::86:54:11:11",
+        "86.54.11.211",
+        "2a13:1001::86:54:11:211",
+        "86.54.11.100",
+        "2a13:1001::86:54:11:100",
+        "86.54.11.200",
+        "2a13:1001::86:54:11:200"
+      ],
+      "url": "https://www.joindns4.eu/for-public",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "TWNIC Quad101",
+      "side": "foreign",
+      "domains": [],
+      "suffixes": [],
+      "ips": [
+        "101.101.101.101",
+        "101.102.103.104",
+        "2001:de4::101",
+        "2001:de4::102"
+      ],
+      "url": "https://twnic-public-dns.twnic.tw/",
+      "alsoSources": [],
+      "note": "台湾网络信息中心；按用户的大陆/境外分流口径走热点。"
+    },
+    {
+      "name": "Hurricane Electric",
+      "side": "foreign",
+      "domains": [
+        "ordns.he.net"
+      ],
+      "suffixes": [],
+      "ips": [
+        "74.82.42.42",
+        "2001:470:20::2"
+      ],
+      "url": "https://forums.he.net/index.php?topic=3996.0",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "CIRA Canadian Shield",
+      "side": "foreign",
+      "domains": [
+        "private.canadianshield.cira.ca",
+        "protected.canadianshield.cira.ca",
+        "family.canadianshield.cira.ca"
+      ],
+      "suffixes": [],
+      "ips": [
+        "149.112.121.10",
+        "149.112.122.10",
+        "2620:10a:80bb::10",
+        "2620:10a:80bc::10",
+        "149.112.121.20",
+        "149.112.122.20",
+        "2620:10a:80bb::20",
+        "2620:10a:80bc::20",
+        "149.112.121.30",
+        "149.112.122.30",
+        "2620:10a:80bb::30",
+        "2620:10a:80bc::30"
+      ],
+      "url": "https://www.cira.ca/en/canadian-shield/configure/summary-cira-canadian-shield-dns-resolver-addresses/",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "CZ.NIC ODVR",
+      "side": "foreign",
+      "domains": [
+        "odvr.nic.cz"
+      ],
+      "suffixes": [],
+      "ips": [
+        "193.17.47.1",
+        "185.43.135.1",
+        "2001:148f:ffff::1",
+        "2001:148f:fffe::1"
+      ],
+      "url": "https://www.nic.cz/cs/domeny/nastroje/odvr/",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "DNS.WATCH",
+      "side": "foreign",
+      "domains": [
+        "resolver1.dns.watch",
+        "resolver2.dns.watch",
+        "resolver1v6.dns.watch",
+        "resolver2v6.dns.watch"
+      ],
+      "suffixes": [],
+      "ips": [
+        "84.200.69.80",
+        "84.200.70.40",
+        "2001:1608:10:25::1c04:b12f",
+        "2001:1608:10:25::9249:d69b"
+      ],
+      "url": "https://dns.watch/",
+      "alsoSources": [],
+      "note": ""
+    },
+    {
+      "name": "Comcast Xfinity",
+      "side": "foreign",
+      "domains": [
+        "doh.xfinity.com",
+        "dot.xfinity.com"
+      ],
+      "suffixes": [],
+      "ips": [
+        "2001:558:feed::1",
+        "2001:558:feed::2",
+        "75.75.75.75",
+        "75.75.76.76"
+      ],
+      "url": "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc",
+      "alsoSources": [],
+      "note": "Chromium 当前默认启用的 DNS 服务升级或选择条目；运营商服务可能仅对本网络客户开放。",
+      "chromiumIds": [
+        "Comcast"
+      ]
+    },
+    {
+      "name": "Cox",
+      "side": "foreign",
+      "domains": [
+        "doh.cox.net",
+        "dot.cox.net"
+      ],
+      "suffixes": [],
+      "ips": [
+        "2001:578:3f::30",
+        "68.105.28.11",
+        "68.105.28.12"
+      ],
+      "url": "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc",
+      "alsoSources": [],
+      "note": "Chromium 当前默认启用的 DNS 服务升级或选择条目；运营商服务可能仅对本网络客户开放。",
+      "chromiumIds": [
+        "Cox"
+      ]
+    },
+    {
+      "name": "Internet Initiative Japan (IIJ)",
+      "side": "foreign",
+      "domains": [
+        "public.dns.iij.jp"
+      ],
+      "suffixes": [],
+      "ips": [],
+      "url": "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc",
+      "alsoSources": [],
+      "note": "Chromium 当前默认启用的 DNS 服务升级或选择条目；运营商服务可能仅对本网络客户开放。",
+      "chromiumIds": [
+        "Iij"
+      ]
+    },
+    {
+      "name": "Levonet",
+      "side": "foreign",
+      "domains": [
+        "dns.levonet.sk"
+      ],
+      "suffixes": [],
+      "ips": [
+        "109.236.119.2",
+        "109.236.120.2",
+        "2a02:6ca3:0:1::2",
+        "2a02:6ca3:0:2::2"
+      ],
+      "url": "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc",
+      "alsoSources": [],
+      "note": "Chromium 当前默认启用的 DNS 服务升级或选择条目；运营商服务可能仅对本网络客户开放。",
+      "chromiumIds": [
+        "Levonet"
+      ]
+    },
+    {
+      "name": "Quickline",
+      "side": "foreign",
+      "domains": [
+        "doh.quickline.ch",
+        "dot.quickline.ch"
+      ],
+      "suffixes": [],
+      "ips": [
+        "2001:1a88:10:ffff::1",
+        "2001:1a88:10:ffff::2",
+        "212.60.61.246",
+        "212.60.63.246"
+      ],
+      "url": "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc",
+      "alsoSources": [],
+      "note": "Chromium 当前默认启用的 DNS 服务升级或选择条目；运营商服务可能仅对本网络客户开放。",
+      "chromiumIds": [
+        "Quickline"
+      ]
+    },
+    {
+      "name": "Spectrum",
+      "side": "foreign",
+      "domains": [
+        "doh-01.spectrum.com",
+        "doh-02.spectrum.com"
+      ],
+      "suffixes": [],
+      "ips": [
+        "2001:1998:f00:1::1",
+        "2001:1998:f00:2::1",
+        "209.18.47.61",
+        "209.18.47.62"
+      ],
+      "url": "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc",
+      "alsoSources": [],
+      "note": "Chromium 当前默认启用的 DNS 服务升级或选择条目；运营商服务可能仅对本网络客户开放。",
+      "chromiumIds": [
+        "Spectrum1",
+        "Spectrum2"
+      ]
+    }
+  ],
+  "resolverScope": [
+    "端点以服务商公开资料为准；服务分类按运营主体与接入服务，任播 IP 不代表固定节点地理位置。",
+    "OneDNS 的服务和公益版已由微步官网确认，未取得可可靠核对的当前公开静态地址，故不将网络转载的旧 IP 写入优先规则。",
+    "OpenNIC 的志愿者服务器按节点、可用性和地点变化，本表没有将它的动态目录固化。各地区运营商 DHCP 分配的内部 DNS、带账户配置的私有解析器和停用地址也不计为公共固定端点。",
+    "目录仅证明公开配置地址；没有把每个地址都作为活动上游或逐一做在线探测。"
+  ],
+  "chromiumResolverRegistry": {
+    "source": "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc",
+    "revision": "0a0558087894bb552e17ef47da837069d06d929f",
+    "lastChange": "2026-11-19T19:24:47Z",
+    "sha256": "9f2a2c19a3a2b8e7948ecfd4efdb2b39dcd9270c8e8545c11a99cacf959525f5",
+    "sourceEntryCount": 24,
+    "enabledEntryCount": 21,
+    "skippedDisabled": [
+      "CloudflareFamily",
+      "CloudflareSecurity",
+      "Quad9Secure"
+    ],
+    "providers": [
+      {
+        "name": "Comcast Xfinity",
+        "side": "foreign",
+        "domains": [
+          "doh.xfinity.com",
+          "dot.xfinity.com"
+        ],
+        "suffixes": [],
+        "ips": [
+          "2001:558:feed::1",
+          "2001:558:feed::2",
+          "75.75.75.75",
+          "75.75.76.76"
+        ],
+        "url": "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc",
+        "alsoSources": [],
+        "note": "Chromium 当前默认启用的 DNS 服务升级或选择条目；运营商服务可能仅对本网络客户开放。",
+        "chromiumIds": [
+          "Comcast"
+        ]
+      },
+      {
+        "name": "Cox",
+        "side": "foreign",
+        "domains": [
+          "doh.cox.net",
+          "dot.cox.net"
+        ],
+        "suffixes": [],
+        "ips": [
+          "2001:578:3f::30",
+          "68.105.28.11",
+          "68.105.28.12"
+        ],
+        "url": "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc",
+        "alsoSources": [],
+        "note": "Chromium 当前默认启用的 DNS 服务升级或选择条目；运营商服务可能仅对本网络客户开放。",
+        "chromiumIds": [
+          "Cox"
+        ]
+      },
+      {
+        "name": "Google Public DNS",
+        "side": "foreign",
+        "domains": [
+          "8888.google",
+          "dns.google.com"
+        ],
+        "suffixes": [],
+        "ips": [],
+        "url": "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc",
+        "alsoSources": [],
+        "note": "Chromium 当前默认启用的 DNS 服务升级或选择条目；运营商服务可能仅对本网络客户开放。",
+        "chromiumIds": [
+          "Google"
+        ]
+      },
+      {
+        "name": "Internet Initiative Japan (IIJ)",
+        "side": "foreign",
+        "domains": [
+          "public.dns.iij.jp"
+        ],
+        "suffixes": [],
+        "ips": [],
+        "url": "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc",
+        "alsoSources": [],
+        "note": "Chromium 当前默认启用的 DNS 服务升级或选择条目；运营商服务可能仅对本网络客户开放。",
+        "chromiumIds": [
+          "Iij"
+        ]
+      },
+      {
+        "name": "Levonet",
+        "side": "foreign",
+        "domains": [
+          "dns.levonet.sk"
+        ],
+        "suffixes": [],
+        "ips": [
+          "109.236.119.2",
+          "109.236.120.2",
+          "2a02:6ca3:0:1::2",
+          "2a02:6ca3:0:2::2"
+        ],
+        "url": "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc",
+        "alsoSources": [],
+        "note": "Chromium 当前默认启用的 DNS 服务升级或选择条目；运营商服务可能仅对本网络客户开放。",
+        "chromiumIds": [
+          "Levonet"
+        ]
+      },
+      {
+        "name": "Cisco OpenDNS / Umbrella",
+        "side": "foreign",
+        "domains": [
+          "doh.familyshield.opendns.com"
+        ],
+        "suffixes": [],
+        "ips": [],
+        "url": "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc",
+        "alsoSources": [],
+        "note": "Chromium 当前默认启用的 DNS 服务升级或选择条目；运营商服务可能仅对本网络客户开放。",
+        "chromiumIds": [
+          "OpenDNSFamily"
+        ]
+      },
+      {
+        "name": "Quickline",
+        "side": "foreign",
+        "domains": [
+          "doh.quickline.ch",
+          "dot.quickline.ch"
+        ],
+        "suffixes": [],
+        "ips": [
+          "2001:1a88:10:ffff::1",
+          "2001:1a88:10:ffff::2",
+          "212.60.61.246",
+          "212.60.63.246"
+        ],
+        "url": "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc",
+        "alsoSources": [],
+        "note": "Chromium 当前默认启用的 DNS 服务升级或选择条目；运营商服务可能仅对本网络客户开放。",
+        "chromiumIds": [
+          "Quickline"
+        ]
+      },
+      {
+        "name": "Spectrum",
+        "side": "foreign",
+        "domains": [
+          "doh-01.spectrum.com",
+          "doh-02.spectrum.com"
+        ],
+        "suffixes": [],
+        "ips": [
+          "2001:1998:f00:1::1",
+          "2001:1998:f00:2::1",
+          "209.18.47.61",
+          "209.18.47.62"
+        ],
+        "url": "https://github.com/chromium/chromium/blob/0a0558087894bb552e17ef47da837069d06d929f/net/dns/public/doh_provider_entry.cc",
+        "alsoSources": [],
+        "note": "Chromium 当前默认启用的 DNS 服务升级或选择条目；运营商服务可能仅对本网络客户开放。",
+        "chromiumIds": [
+          "Spectrum1",
+          "Spectrum2"
+        ]
+      }
+    ],
+    "audit": [
+      {
+        "id": "CleanBrowsingAdult",
+        "enabledByDefault": true,
+        "domains": [
+          "adult-filter-dns.cleanbrowsing.org",
+          "doh.cleanbrowsing.org"
+        ],
+        "ips": [
+          "185.228.168.10",
+          "185.228.169.11",
+          "2a0d:2a00:1::1",
+          "2a0d:2a00:2::1"
+        ],
+        "httpsTemplate": "https://doh.cleanbrowsing.org/doh/adult-filter{?dns}"
+      },
+      {
+        "id": "CleanBrowsingFamily",
+        "enabledByDefault": true,
+        "domains": [
+          "doh.cleanbrowsing.org",
+          "family-filter-dns.cleanbrowsing.org"
+        ],
+        "ips": [
+          "185.228.168.168",
+          "185.228.169.168",
+          "2a0d:2a00:1::",
+          "2a0d:2a00:2::"
+        ],
+        "httpsTemplate": "https://doh.cleanbrowsing.org/doh/family-filter{?dns}"
+      },
+      {
+        "id": "CleanBrowsingSecure",
+        "enabledByDefault": true,
+        "domains": [
+          "doh.cleanbrowsing.org",
+          "security-filter-dns.cleanbrowsing.org"
+        ],
+        "ips": [
+          "185.228.168.9",
+          "185.228.169.9",
+          "2a0d:2a00:1::2",
+          "2a0d:2a00:2::2"
+        ],
+        "httpsTemplate": "https://doh.cleanbrowsing.org/doh/security-filter{?dns}"
+      },
+      {
+        "id": "Cloudflare",
+        "enabledByDefault": true,
+        "domains": [
+          "1dot1dot1dot1.cloudflare-dns.com",
+          "chrome.cloudflare-dns.com",
+          "one.one.one.one"
+        ],
+        "ips": [
+          "1.0.0.1",
+          "1.1.1.1",
+          "2606:4700:4700::1001",
+          "2606:4700:4700::1111"
+        ],
+        "httpsTemplate": "https://chrome.cloudflare-dns.com/dns-query"
+      },
+      {
+        "id": "CloudflareFamily",
+        "enabledByDefault": false,
+        "domains": [
+          "family.cloudflare-dns.com"
+        ],
+        "ips": [
+          "1.0.0.3",
+          "1.1.1.3",
+          "2606:4700:4700::1003",
+          "2606:4700:4700::1113"
+        ],
+        "httpsTemplate": "https://family.cloudflare-dns.com/dns-query"
+      },
+      {
+        "id": "CloudflareSecurity",
+        "enabledByDefault": false,
+        "domains": [
+          "security.cloudflare-dns.com"
+        ],
+        "ips": [
+          "1.0.0.2",
+          "1.1.1.2",
+          "2606:4700:4700::1002",
+          "2606:4700:4700::1112"
+        ],
+        "httpsTemplate": "https://security.cloudflare-dns.com/dns-query"
+      },
+      {
+        "id": "Comcast",
+        "enabledByDefault": true,
+        "domains": [
+          "doh.xfinity.com",
+          "dot.xfinity.com"
+        ],
+        "ips": [
+          "2001:558:feed::1",
+          "2001:558:feed::2",
+          "75.75.75.75",
+          "75.75.76.76"
+        ],
+        "httpsTemplate": "https://doh.xfinity.com/dns-query{?dns}"
+      },
+      {
+        "id": "Cox",
+        "enabledByDefault": true,
+        "domains": [
+          "doh.cox.net",
+          "dot.cox.net"
+        ],
+        "ips": [
+          "2001:578:3f::30",
+          "68.105.28.11",
+          "68.105.28.12"
+        ],
+        "httpsTemplate": "https://doh.cox.net/dns-query"
+      },
+      {
+        "id": "Cznic",
+        "enabledByDefault": true,
+        "domains": [
+          "odvr.nic.cz"
+        ],
+        "ips": [
+          "185.43.135.1",
+          "193.17.47.1",
+          "2001:148f:fffe::1",
+          "2001:148f:ffff::1"
+        ],
+        "httpsTemplate": "https://odvr.nic.cz/doh"
+      },
+      {
+        "id": "DNS4EU",
+        "enabledByDefault": true,
+        "domains": [
+          "protective.joindns4.eu"
+        ],
+        "ips": [
+          "2a13:1001::86:54:11:1",
+          "2a13:1001::86:54:11:201",
+          "86.54.11.1",
+          "86.54.11.201"
+        ],
+        "httpsTemplate": "https://protective.joindns4.eu/dns-query{?dns}"
+      },
+      {
+        "id": "Dnssb",
+        "enabledByDefault": true,
+        "domains": [
+          "dns.sb",
+          "doh.dns.sb"
+        ],
+        "ips": [
+          "185.222.222.222",
+          "2a09::",
+          "2a11::",
+          "45.11.45.11"
+        ],
+        "httpsTemplate": "https://doh.dns.sb/dns-query{?dns}"
+      },
+      {
+        "id": "Google",
+        "enabledByDefault": true,
+        "domains": [
+          "8888.google",
+          "dns.google",
+          "dns.google.com"
+        ],
+        "ips": [
+          "2001:4860:4860::8844",
+          "2001:4860:4860::8888",
+          "8.8.4.4",
+          "8.8.8.8"
+        ],
+        "httpsTemplate": "https://dns.google/dns-query{?dns}"
+      },
+      {
+        "id": "GoogleDns64",
+        "enabledByDefault": true,
+        "domains": [
+          "dns64.dns.google"
+        ],
+        "ips": [
+          "2001:4860:4860::64",
+          "2001:4860:4860::6464"
+        ],
+        "httpsTemplate": "https://dns64.dns.google/dns-query{?dns}"
+      },
+      {
+        "id": "Iij",
+        "enabledByDefault": true,
+        "domains": [
+          "public.dns.iij.jp"
+        ],
+        "ips": [],
+        "httpsTemplate": "https://public.dns.iij.jp/dns-query"
+      },
+      {
+        "id": "Levonet",
+        "enabledByDefault": true,
+        "domains": [
+          "dns.levonet.sk"
+        ],
+        "ips": [
+          "109.236.119.2",
+          "109.236.120.2",
+          "2a02:6ca3:0:1::2",
+          "2a02:6ca3:0:2::2"
+        ],
+        "httpsTemplate": "https://dns.levonet.sk/dns-query{?dns}"
+      },
+      {
+        "id": "NextDns",
+        "enabledByDefault": true,
+        "domains": [
+          "chromium.dns.nextdns.io"
+        ],
+        "ips": [],
+        "httpsTemplate": "https://chromium.dns.nextdns.io"
+      },
+      {
+        "id": "OpenDNS",
+        "enabledByDefault": true,
+        "domains": [
+          "doh.opendns.com"
+        ],
+        "ips": [
+          "208.67.220.220",
+          "208.67.222.222",
+          "2620:119:35::35",
+          "2620:119:53::53"
+        ],
+        "httpsTemplate": "https://doh.opendns.com/dns-query{?dns}"
+      },
+      {
+        "id": "OpenDNSFamily",
+        "enabledByDefault": true,
+        "domains": [
+          "doh.familyshield.opendns.com"
+        ],
+        "ips": [
+          "208.67.220.123",
+          "208.67.222.123",
+          "2620:119:35::123",
+          "2620:119:53::123"
+        ],
+        "httpsTemplate": "https://doh.familyshield.opendns.com/dns-query{?dns}"
+      },
+      {
+        "id": "Quad9Cdn",
+        "enabledByDefault": true,
+        "domains": [
+          "dns11.quad9.net"
+        ],
+        "ips": [
+          "149.112.112.11",
+          "2620:fe::11",
+          "2620:fe::fe:11",
+          "9.9.9.11"
+        ],
+        "httpsTemplate": "https://dns11.quad9.net/dns-query"
+      },
+      {
+        "id": "Quad9Insecure",
+        "enabledByDefault": true,
+        "domains": [
+          "dns10.quad9.net"
+        ],
+        "ips": [
+          "149.112.112.10",
+          "2620:fe::10",
+          "2620:fe::fe:10",
+          "9.9.9.10"
+        ],
+        "httpsTemplate": "https://dns10.quad9.net/dns-query"
+      },
+      {
+        "id": "Quad9Secure",
+        "enabledByDefault": false,
+        "domains": [
+          "dns.quad9.net",
+          "dns9.quad9.net"
+        ],
+        "ips": [
+          "149.112.112.112",
+          "2620:fe::9",
+          "2620:fe::fe",
+          "9.9.9.9"
+        ],
+        "httpsTemplate": "https://dns.quad9.net/dns-query"
+      },
+      {
+        "id": "Quickline",
+        "enabledByDefault": true,
+        "domains": [
+          "doh.quickline.ch",
+          "dot.quickline.ch"
+        ],
+        "ips": [
+          "2001:1a88:10:ffff::1",
+          "2001:1a88:10:ffff::2",
+          "212.60.61.246",
+          "212.60.63.246"
+        ],
+        "httpsTemplate": "https://doh.quickline.ch/dns-query{?dns}"
+      },
+      {
+        "id": "Spectrum1",
+        "enabledByDefault": true,
+        "domains": [
+          "doh-01.spectrum.com"
+        ],
+        "ips": [
+          "2001:1998:f00:1::1",
+          "2001:1998:f00:2::1",
+          "209.18.47.61",
+          "209.18.47.62"
+        ],
+        "httpsTemplate": "https://doh-01.spectrum.com/dns-query{?dns}"
+      },
+      {
+        "id": "Spectrum2",
+        "enabledByDefault": true,
+        "domains": [
+          "doh-02.spectrum.com"
+        ],
+        "ips": [
+          "2001:1998:f00:1::1",
+          "2001:1998:f00:2::1",
+          "209.18.47.61",
+          "209.18.47.62"
+        ],
+        "httpsTemplate": "https://doh-02.spectrum.com/dns-query{?dns}"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "name": "IP Geolocation by DB-IP",
+      "url": "https://db-ip.com/",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "change": "过滤并交叉确认大陆网段"
+    },
+    {
+      "name": "gaoyifan/china-operator-ip",
+      "notice": "Copyright (c) 2017 Yifan Gao",
+      "license": "https://github.com/gaoyifan/china-operator-ip/blob/master/LICENSE"
+    }
+  ],
+  "inlineProviders": [
+    {
+      "name": "cn-2",
+      "behavior": "domain",
+      "side": "cn",
+      "level": 2,
+      "count": 1
+    },
+    {
+      "name": "foreign-2",
+      "behavior": "domain",
+      "side": "foreign",
+      "level": 2,
+      "count": 1
+    },
+    {
+      "name": "auto-1",
+      "behavior": "domain",
+      "side": "auto",
+      "level": 1,
+      "count": 4
+    },
+    {
+      "name": "cn-1",
+      "behavior": "domain",
+      "side": "cn",
+      "level": 1,
+      "count": 562
+    },
+    {
+      "name": "foreign-1",
+      "behavior": "domain",
+      "side": "foreign",
+      "level": 1,
+      "count": 236
+    },
+    {
+      "name": "github-1",
+      "behavior": "domain",
+      "side": "github",
+      "level": 1,
+      "count": 4
+    },
+    {
+      "name": "internal-1",
+      "behavior": "domain",
+      "side": "internal",
+      "level": 1,
+      "count": 12
+    },
+    {
+      "name": "auto-0",
+      "behavior": "domain",
+      "side": "auto",
+      "level": 0,
+      "count": 183
+    },
+    {
+      "name": "cn-0",
+      "behavior": "domain",
+      "side": "cn",
+      "level": 0,
+      "count": 111990
+    },
+    {
+      "name": "foreign-0",
+      "behavior": "domain",
+      "side": "foreign",
+      "level": 0,
+      "count": 29800
+    },
+    {
+      "name": "github-0",
+      "behavior": "domain",
+      "side": "github",
+      "level": 0,
+      "count": 9
+    },
+    {
+      "name": "internal-0",
+      "behavior": "domain",
+      "side": "internal",
+      "level": 0,
+      "count": 28
+    },
+    {
+      "name": "pattern-cn",
+      "behavior": "classical",
+      "side": "cn",
+      "count": 8
+    },
+    {
+      "name": "pattern-foreign",
+      "behavior": "classical",
+      "side": "foreign",
+      "count": 151
+    },
+    {
+      "name": "pattern-internal",
+      "behavior": "classical",
+      "side": "internal",
+      "count": 1
+    },
+    {
+      "name": "dns-cn-addresses",
+      "behavior": "ipcidr",
+      "count": 22
+    },
+    {
+      "name": "dns-roaming-v4",
+      "behavior": "ipcidr",
+      "count": 123
+    },
+    {
+      "name": "dns-roaming-v6",
+      "behavior": "ipcidr",
+      "count": 124
+    },
+    {
+      "name": "campus-private-ip",
+      "behavior": "ipcidr",
+      "count": 5
+    },
+    {
+      "name": "mainland-ip",
+      "behavior": "ipcidr",
+      "count": 9860
+    }
+  ],
+  "verification": {
+    "localDate": "2026-11-22",
+    "testedOn": "Windows 11, Windows PowerShell 5.1, Clash Verge 2.5.10, Mihomo 1.19.33",
+    "targetWindows": [
+      "10",
+      "11"
+    ],
+    "physicalWindows10Tested": false,
+    "networkSettingsModified": false,
+    "portableFixtureTests": 24,
+    "ruleAndDnsTestsPassed": 449,
+    "onlineChecksPassed": 13,
+    "onlineChecks": [
+      {
+        "host": "www.baidu.com",
+        "expected": "校园网",
+        "actual": "校园网",
+        "rule": "RuleSet",
+        "payload": "cn-0",
+        "http": 200,
+        "upstreamDNS": [
+          "udp://119.29.29.29:53"
+        ],
+        "ok": true
+      },
+      {
+        "host": "cn.bing.com",
+        "expected": "校园网",
+        "actual": "校园网",
+        "rule": "RuleSet",
+        "payload": "cn-1",
+        "http": 200,
+        "upstreamDNS": [
+          "udp://119.29.29.29:53"
+        ],
+        "ok": true
+      },
+      {
+        "host": "www.google.com",
+        "expected": "CTExcel热点",
+        "actual": "CTExcel热点",
+        "rule": "RuleSet",
+        "payload": "foreign-0",
+        "http": 200,
+        "upstreamDNS": [
+          "https://1.1.1.1:443/dns-query"
+        ],
+        "ok": true
+      },
+      {
+        "host": "chatgpt.com",
+        "expected": "CTExcel热点",
+        "actual": "CTExcel热点",
+        "rule": "RuleSet",
+        "payload": "foreign-0",
+        "http": 200,
+        "upstreamDNS": [
+          "https://1.1.1.1:443/dns-query",
+          "https://8.8.8.8:443/dns-query"
+        ],
+        "ok": true
+      },
+      {
+        "host": "github.com",
+        "expected": "CTExcel热点",
+        "actual": "CTExcel热点",
+        "rule": "RuleSet",
+        "payload": "github-0",
+        "http": 200,
+        "upstreamDNS": [
+          "https://1.1.1.1:443/dns-query"
+        ],
+        "ok": true
+      },
+      {
+        "host": "github.githubassets.com",
+        "expected": "CTExcel热点",
+        "actual": "CTExcel热点",
+        "rule": "RuleSet",
+        "payload": "github-0",
+        "http": 404,
+        "upstreamDNS": [
+          "https://1.1.1.1:443/dns-query"
+        ],
+        "ok": true
+      },
+      {
+        "host": "raw.githubusercontent.com",
+        "expected": "CTExcel热点",
+        "actual": "CTExcel热点",
+        "rule": "RuleSet",
+        "payload": "github-0",
+        "http": 301,
+        "upstreamDNS": [
+          "https://8.8.8.8:443/dns-query"
+        ],
+        "ok": true
+      },
+      {
+        "host": "223.5.5.5",
+        "expected": "校园网",
+        "actual": "校园网",
+        "rule": "RuleSet",
+        "payload": "dns-cn-addresses",
+        "http": 404,
+        "upstreamDNS": [],
+        "ok": true
+      },
+      {
+        "host": "1.1.1.1",
+        "expected": "CTExcel热点",
+        "actual": "CTExcel热点",
+        "rule": "RuleSet",
+        "payload": "dns-roaming-v4",
+        "http": 301,
+        "upstreamDNS": [],
+        "ok": true
+      },
+      {
+        "kind": "client-dns",
+        "host": "github.com",
+        "wantFake": false,
+        "answers": [
+          "4.234.47.112"
+        ],
+        "ok": true
+      },
+      {
+        "kind": "client-dns",
+        "host": "github.githubassets.com",
+        "wantFake": false,
+        "answers": [
+          "185.199.111.215",
+          "185.199.110.215",
+          "185.199.109.215",
+          "185.199.108.215"
+        ],
+        "ok": true
+      },
+      {
+        "kind": "client-dns",
+        "host": "avatars.githubusercontent.com",
+        "wantFake": false,
+        "answers": [
+          "185.199.108.133",
+          "185.199.109.133",
+          "185.199.110.133",
+          "185.199.111.133"
+        ],
+        "ok": true
+      },
+      {
+        "kind": "client-dns",
+        "host": "www.google.com",
+        "wantFake": true,
+        "answers": [
+          "198.18.0.4"
+        ],
+        "ok": true
+      }
+    ],
+    "browser": {
+      "isolatedFreshProfiles": true,
+      "permissionsChanged": false,
+      "before": {
+        "requests": 99,
+        "failures": 97,
+        "blockedByLocalNetworkAccess": 97
+      },
+      "after": {
+        "method": "将隔离内核为 GitHub 返回的真实 DNS 答案交给单个临时 Chrome 进程，使用原有 TUN 对同一仓库冷启动。",
+        "requests": 126,
+        "hosts": {
+          "github.com": {
+            "200": 9
+          },
+          "github.githubassets.com": {
+            "200": 106
+          },
+          "avatars.githubusercontent.com": {
+            "200": 3
+          },
+          "collector.github.com": {
+            "204": 7
+          },
+          "api.github.com": {
+            "200": 1
+          }
+        },
+        "failures": 0,
+        "incomplete": 0,
+        "brokenImages": 0
+      }
+    },
+    "note": "可移植配置的生成器按目标电脑的网卡、DNS 和网段重建网络设置。规则快照一致，生成的 YAML 文件哈希会随机器变化。"
+  }
+}
