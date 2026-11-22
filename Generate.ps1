@@ -332,6 +332,17 @@ function ConvertTo-PortableProfile {
     $entries = @('  route-exclude-address:') + @($exclude | ForEach-Object { '    - ' + $_ })
     $body = Replace-Section $body '(?ms)^  route-exclude-address:\n(?:    - [^\n]+\n)+' (($entries -join "`n") + "`n")
 
+    if ($roamV4 -xor $roamV6) {
+        # A browser can supply an address in the family the hotspot cannot use.
+        # Use its TLS/QUIC hostname to resolve a reachable address on the selected uplink.
+        foreach ($protocol in @('TLS', 'QUIC')) {
+            $header = '    ' + $protocol + ':'
+            $body = Replace-Section $body ('(?m)^' + $header + '$') ($header + "`n      override-destination: true")
+        }
+        $skip = @('  skip-dst-address:', "    - 'rule-set:campus-private-ip'") + @($exclude | ForEach-Object { '    - ' + $_ })
+        $body = Replace-Section $body '(?m)^  sniff:$' (($skip -join "`n") + "`n  sniff:")
+    }
+
     $configured = @($campus.dns | Where-Object { $_ })
     $resolvers = @(foreach ($server in $configured) { New-DnsInfo $server $campus $pools })
     $internal = @($resolvers | Where-Object { $_.Private })
@@ -445,6 +456,7 @@ try {
     Write-Host ("已生成  {0}" -f $targetPath)
     if ($corePath) { Write-Host '本机 Mihomo 内核检查通过。' }
     Write-Host '在 Clash Verge 的订阅页导入此 YAML，选择规则模式，开启 TUN 和 IPv6，关闭 DNS 覆写。'
+    Write-Host '启用配置后，如果 GitHub 头像或图片缺失，运行 Refresh-DNS.cmd，然后按 Ctrl+F5 刷新网页。'
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)
     exit 1
