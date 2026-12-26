@@ -1,4 +1,4 @@
-"""Exercise every publishing transition with an in-memory GitHub CLI substitute."""
+"""Exercise every publishing transition with in-memory CLI and HTTPS substitutes."""
 from hashlib import sha256
 import json
 import os
@@ -37,6 +37,9 @@ class PublishTests(TestCase):
         self.folder = Path(self.enterContext(TemporaryDirectory()))
         self.enterContext(patch.dict(os.environ, ENV, clear=True))
         self.run = self.enterContext(patch.object(pub.subprocess, "run", side_effect=self.github))
+        self.https = self.enterContext(patch.object(pub, "HTTPSConnection"))
+        self.https.return_value.request.side_effect = self.upload
+        self.pause = self.enterContext(patch.object(pub.time, "sleep"))
         self.enterContext(patch("builtins.print"))
         source, self.latest = upstream()
         self.tag = "split-" + source["tag"][6:] + "-r42"
@@ -51,6 +54,9 @@ class PublishTests(TestCase):
         self.default = "main"
         self.after_upload = lambda row: None
         self.interrupt = False
+        self.delayed = {}
+        self.create_response = lambda row: row
+        self.upload_status = 201
 
     def seal(self, sources):
         (self.folder / "sources.json").write_bytes(json.dumps(sources).encode())
@@ -60,56 +66,123 @@ class PublishTests(TestCase):
 
     def draft(self):
         return {"id": 7, "tag_name": self.tag, "target_commitish": SHA, "draft": True,
+                "upload_url": f"https://uploads.github.com/repos/{pub.REPO}/releases/7/assets{{?name,label}}",
                 "author": {"login": "github-actions[bot]"}, "published_at": None,
                 "prerelease": False, "immutable": False, "assets": []}
+
+    def upload(self, method, path, body, headers):
+        self.https.assert_called_with("uploads.github.com", timeout=300)
+        self.assertEqual(method, "POST")
+        name = Path(body.name).name
+        self.assertEqual(path, f"/repos/{pub.REPO}/releases/7/assets?name={name}")
+        self.assertEqual(headers["Authorization"], "Bearer mock-token")
+        self.assertEqual(headers["Content-Type"], "application/octet-stream")
+        payload = body.read()
+        self.assertEqual(headers["Content-Length"], str(len(payload)))
+        row = self.releases[0]
+        self.assertTrue(row["draft"])
+        self.assertNotIn(name, {a["name"] for a in row["assets"]})
+        self.writes.append(name)
+        asset = {"name": name, "state": "uploaded", "size": len(payload),
+                 "digest": "sha256:"+digest(payload)}
+        response = self.https.return_value.getresponse.return_value
+        response.status = self.upload_status
+        response.read.return_value = json.dumps(asset).encode()
+        if response.status == 201:
+            row["assets"].append(asset)
+        if self.interrupt:
+            raise OSError("private error")
+        if len(row["assets"]) == 4:
+            self.after_upload(row)
 
     def github(self, cmd, **kwargs):
         self.assertEqual(cmd[0], "gh")
         self.assertNotIn(ENV["GH_TOKEN"], " ".join(cmd))
         self.assertEqual(kwargs["env"]["GH_HOST"], "github.com")
         if cmd[1] == "api":
+            if cmd[2:4] == ["--method", "POST"]:
+                self.assertEqual(cmd[-1], f"repos/{pub.REPO}/releases")
+                self.assertIn("tag_name=" + self.tag, cmd)
+                self.assertIn("target_commitish=" + SHA, cmd)
+                self.assertIn("draft=true", cmd)
+                self.writes.append("create")
+                self.releases.append(self.draft())
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(self.create_response(self.releases[0])).encode())
+            if cmd[2:4] == ["--method", "PATCH"]:
+                self.assertEqual(cmd[4:], ["-F", "draft=false", "-f", "make_latest=true",
+                                          f"repos/{pub.REPO}/releases/7"])
+                row = self.releases[0]
+                self.assertTrue(row["draft"])
+                self.assertEqual(len(row["assets"]), 4)
+                self.writes.append("edit")
+                row.update(draft=False, published_at="2026-12-26T13:05:00Z")
+                self.refs = [{"ref": "refs/tags/"+self.tag, "object": {"type": "commit", "sha": SHA}}]
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(row).encode())
+            if self.delayed.get(cmd[-1]):
+                result = self.delayed[cmd[-1]].pop(0)
+                if result is None:
+                    return subprocess.CompletedProcess(cmd, 1, b"", b"gh: Not Found (HTTP 404)")
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(result).encode())
             main = {"ref": "refs/heads/main", "object": {"type": "commit", "sha": self.tip}}
             responses = {f"repos/{pub.REPO}": {"full_name": pub.REPO, "default_branch": self.default},
                          f"repos/{pub.REPO}/git/ref/heads/main": main,
                          f"repos/{pub.REPO}/git/matching-refs/tags/{self.tag}": self.refs,
                          f"repos/{pub.UPSTREAM}/releases/latest": self.latest,
                          f"repos/{pub.REPO}/releases?per_page=100": [[], self.releases],
+                         f"repos/{pub.REPO}/releases/7": self.releases[0] if self.releases else {},
                          f"repos/{pub.REPO}/releases/latest": self.releases[-1] if self.releases else {}}
             return subprocess.CompletedProcess(cmd, 0, json.dumps(responses[cmd[-1]]).encode())
-        self.assertEqual(cmd[1], "release")
-        self.assertEqual(cmd[3:6], [self.tag, "--repo", pub.REPO])
-        self.writes.append(cmd[2])
-        if cmd[2] == "create":
-            self.assertIn("--draft", cmd)
-            self.assertEqual(cmd[cmd.index("--target")+1], SHA)
-            self.releases.append(self.draft())
-        elif cmd[2] == "upload":
-            row = self.releases[0]
-            self.assertTrue(row["draft"])
-            for filename in cmd[6:]:
-                path = Path(filename)
-                self.assertNotIn(path.name, {a["name"] for a in row["assets"]})
-                row["assets"].append({"name": path.name, "state": "uploaded", "size": path.stat().st_size,
-                                      "digest": "sha256:"+digest(path.read_bytes())})
-                if self.interrupt:
-                    return subprocess.CompletedProcess(cmd, 1, b"", b"private error")
-            self.after_upload(row)
-        elif cmd[2] == "edit":
-            self.assertEqual(cmd[6:], ["--draft=false", "--latest"])
-            row = self.releases[0]
-            self.assertTrue(row["draft"])
-            self.assertEqual(len(row["assets"]), 4)
-            row.update(draft=False, published_at="2026-12-26T13:05:00Z")
-            self.refs = [{"ref": "refs/tags/"+self.tag, "object": {"type": "commit", "sha": SHA}}]
-        else:
-            self.fail("Unexpected release mutation")
-        return subprocess.CompletedProcess(cmd, 0, b"")
+        self.fail("Unexpected release mutation")
 
     def test_cli_publishes_once_and_retry_only_verifies(self):
         with patch("sys.argv", ["tools.publish", str(self.folder)]):
             pub.main()
             pub.main()
-        self.assertEqual(self.writes, ["create", "upload", "edit"])
+        self.assertEqual(self.writes, ["create", *sorted(pub.OUTPUTS), "edit"])
+
+    def test_unlisted_new_draft_and_lagging_reads_never_repeat_writes(self):
+        base = f"repos/{pub.REPO}/releases"
+        self.delayed = {
+            base+"?per_page=100": [[[]], [[]]],
+            base+"/7": [None, self.draft()],
+            base+"/latest": [None, {"id": 5, "tag_name": "older"}],
+        }
+        def hide_tag_once(row):
+            self.delayed[f"repos/{pub.REPO}/git/matching-refs/tags/{self.tag}"] = [[], []]
+        self.after_upload = hide_tag_once
+        pub.publish(self.folder)
+        self.assertEqual(self.writes, ["create", *sorted(pub.OUTPUTS), "edit"])
+        self.assertEqual(self.pause.call_count, 5)
+        self.assertEqual(len(self.delayed[base+"?per_page=100"]), 1)
+
+    def test_wrong_create_response_never_uploads(self):
+        for fault in ({"id": False}, {"target_commitish": "1"*40}, {"tag_name": "wrong"},
+                      {"upload_url": "https://example.invalid/assets{?name,label}"},
+                      {"draft": False}, {"author": {"login": "someone"}}):
+            self.reset_github()
+            self.create_response = lambda row: {**row, **fault}
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                pub.publish(self.folder)
+            self.assertEqual(self.writes, ["create"])
+        self.pause.assert_not_called()
+        self.https.assert_not_called()
+
+    def test_upload_never_follows_redirect_or_repeats_a_failed_request(self):
+        self.upload_status = 307
+        with self.assertRaisesRegex(ValueError, "HTTP 307"):
+            pub.publish(self.folder)
+        self.https.return_value.request.assert_called_once()
+        self.https.return_value.close.assert_called_once()
+        self.assertEqual(self.releases[0]["assets"], [])
+        self.assertTrue(self.releases[0]["draft"])
+
+    def test_unavailable_draft_stays_unpublished_after_bounded_retries(self):
+        self.delayed[f"repos/{pub.REPO}/releases/7"] = [None]*10
+        with self.assertRaisesRegex(ValueError, "Incomplete release draft"):
+            pub.publish(self.folder)
+        self.assertEqual(self.writes, ["create", *sorted(pub.OUTPUTS)])
+        self.assertTrue(self.releases[0]["draft"])
+        self.assertEqual(self.pause.call_count, 5)
 
     def test_retry_does_not_promote_an_old_release_or_replace_a_different_tag(self):
         pub.publish(self.folder)
@@ -131,7 +204,7 @@ class PublishTests(TestCase):
         self.assertEqual(len(self.releases[0]["assets"]), 1)
         self.interrupt = False
         pub.publish(self.folder)
-        self.assertEqual(self.writes, ["create", "upload", "upload", "edit"])
+        self.assertEqual(self.writes, ["create", *sorted(pub.OUTPUTS), "edit"])
         self.assertEqual(len(self.releases[0]["assets"]), 4)
 
     def test_local_drift_and_wrong_context_fail_before_cli(self):
@@ -195,7 +268,7 @@ class PublishTests(TestCase):
             self.after_upload = drift
             with self.subTest(fault=fault), self.assertRaises(ValueError):
                 pub.publish(self.folder)
-            self.assertEqual(self.writes, ["create", "upload"])
+            self.assertEqual(self.writes, ["create", *sorted(pub.OUTPUTS)])
 
     def test_conflicting_drafts_and_newer_releases_are_untouched(self):
         newer = {**self.draft(), "tag_name": self.tag[:-2]+"43", "draft": False}

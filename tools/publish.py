@@ -1,11 +1,13 @@
 """Publish a verified Windows bundle from an Ubuntu Actions job using the GitHub CLI."""
 import argparse
 from hashlib import sha256
+from http.client import HTTPException, HTTPSConnection
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import time
 
 from .fetch_release import REPO as UPSTREAM, SHA, _assets, _json
 
@@ -25,12 +27,14 @@ def _require(value, message):
         raise ValueError(message)
 
 
-def _gh(*args):
+def _gh(*args, allow_missing=False):
     result = subprocess.run(
         ["gh", *args], stdin=subprocess.DEVNULL, capture_output=True, timeout=600,
         env={**os.environ, "GH_HOST": "github.com", "GH_PROMPT_DISABLED": "1"},
     )
     if result.returncode:
+        if allow_missing and b"(HTTP 404)" in result.stderr:
+            return None
         raise RuntimeError(f"GitHub CLI {args[0]} failed with status {result.returncode}")
     return result.stdout
 
@@ -73,12 +77,13 @@ def _local(folder, run):
     return release, upstream, expected
 
 
-def _tag_ref(tag, revision, *, required=False):
+def _tag_ref(tag, revision):
     refs = json.loads(_gh("api", f"repos/{REPO}/git/matching-refs/tags/{tag}"))
     _require(isinstance(refs, list), "Invalid release references")
     exact = [r["object"] for r in refs if r["ref"] == "refs/tags/" + tag]
-    _require((not exact and not required) or (len(exact) == 1 and exact[0]["type"] == "commit"
-             and exact[0]["sha"] == revision), "Conflicting or missing release tag")
+    _require(not exact or (len(exact) == 1 and exact[0]["type"] == "commit"
+             and exact[0]["sha"] == revision), "Conflicting release tag")
+    return bool(exact)
 
 
 def _guard(tag, revision, upstream):
@@ -132,6 +137,54 @@ def _missing(row, tag, revision, expected, *, draft, release_id=None):
     return remaining
 
 
+def _upload(folder, row, missing):
+    # Upload directly to the verified draft ID. A CLI lookup by pending tag
+    # would depend on the same delayed index that hid the new draft.
+    path = f"/repos/{REPO}/releases/{row['id']}/assets"
+    _require(row["upload_url"] == "https://uploads.github.com" + path + "{?name,label}"
+             and missing.keys() <= OUTPUTS, "Unexpected upload destination")
+    for name, (size, checksum) in sorted(missing.items()):
+        conn = HTTPSConnection("uploads.github.com", timeout=300)
+        try:
+            with (folder / name).open("rb") as stream:
+                conn.request("POST", path + "?name=" + name, body=stream, headers={
+                    "User-Agent": "CTExcel-Campus-Split",
+                    "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                    "Content-Type": "application/octet-stream", "Content-Length": str(size),
+                })
+                response = conn.getresponse()
+                _require(response.status == 201, f"Upload failed for {name} (HTTP {response.status})")
+                asset = _json(response.read(1 << 20))
+                # Some upload responses lack a digest. The subsequent GET
+                # must contain every exact digest before PATCH is allowed.
+                _require(asset["name"] == name and asset["state"] == "uploaded"
+                         and asset["size"] == size and asset.get("digest") in (None, checksum),
+                         "Unexpected uploaded asset")
+        except (HTTPException, OSError):
+            raise RuntimeError(f"Interrupted upload of {name}") from None
+        finally:
+            conn.close()
+
+
+def _wait_for_release(tag, revision, expected, release_id, *, draft):
+    # New drafts, uploaded assets, latest and the tag ref can become visible at
+    # different times. Only repeat reads, never a create, upload or promotion.
+    endpoint = f"repos/{REPO}/releases/" + (str(release_id) if draft else "latest")
+    for pause in (0, 1, 2, 4, 8, 15):
+        if pause:
+            time.sleep(pause)
+        raw = _gh("api", "-H", "Cache-Control: no-cache", endpoint, allow_missing=True)
+        if raw is None:
+            continue
+        row = _json(raw)
+        if not draft and row["id"] != release_id and row["tag_name"] != tag:
+            continue  # The previous public release may still be cached.
+        if not _missing(row, tag, revision, expected, draft=draft, release_id=release_id):
+            if draft or _tag_ref(tag, revision):
+                return
+    raise ValueError("Incomplete release draft" if draft else "Published release or tag not visible")
+
+
 def publish(folder):
     revision, run = os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_NUMBER"]
     _require(os.environ.get("GH_TOKEN") and os.environ.get("GITHUB_REPOSITORY", REPO) == REPO
@@ -146,27 +199,26 @@ def publish(folder):
         notes = ("Windows 用户请下载并完整解压 CTExcel-Campus-Split.zip，再运行 Generate.cmd。\n\n"
                  f"[上游规则](https://github.com/{UPSTREAM}/releases/tag/{upstream['tag']})"
                  " 的版本和文件摘要见 sources.json。下载文件可用 SHA256SUMS 核对。")
-        _gh("release", "create", tag, "--repo", REPO, "--draft", "--target", revision,
-            "--title", tag, "--notes", notes)
-        row = _find(tag, run)
-    _require(row is not None, "Created draft could not be verified")
+        # The list endpoint may still omit a just-created draft. Bind this run
+        # to the identity returned by POST, not a second lookup by tag.
+        row = _json(_gh("api", "--method", "POST", "-f", f"tag_name={tag}",
+                        "-f", f"target_commitish={revision}", "-f", f"name={tag}",
+                        "-f", f"body={notes}", "-F", "draft=true", f"repos/{REPO}/releases"))
+        _require(row.get("draft") is True, "Expected a new draft")
     release_id = row["id"]
     if row["draft"] is True:
         missing = _missing(row, tag, revision, expected, draft=True)
         if missing:
             _guard(tag, revision, upstream)
-            _gh("release", "upload", tag, "--repo", REPO, *(str(folder / n) for n in sorted(missing)))
-        staged = _find(tag, run)
-        _require(not _missing(staged, tag, revision, expected, draft=True, release_id=release_id),
-                 "Incomplete release draft")
+            _upload(folder, row, missing)
+        _wait_for_release(tag, revision, expected, release_id, draft=True)
         _guard(tag, revision, upstream)
-        _gh("release", "edit", tag, "--repo", REPO, "--draft=false", "--latest")
+        published = _json(_gh("api", "--method", "PATCH", "-F", "draft=false", "-f", "make_latest=true",
+                              f"repos/{REPO}/releases/{release_id}"))
+        _missing(published, tag, revision, expected, draft=False, release_id=release_id)
     else:
         _require(not _missing(row, tag, revision, expected, draft=False), "Published release is incomplete")
-    latest = _json(_gh("api", f"repos/{REPO}/releases/latest"))
-    _require(not _missing(latest, tag, revision, expected, draft=False, release_id=release_id),
-             "Published release is not complete and current")
-    _tag_ref(tag, revision, required=True)
+    _wait_for_release(tag, revision, expected, release_id, draft=False)
     print("Verified release", tag, len(expected), "files")
 
 

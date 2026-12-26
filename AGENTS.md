@@ -18,3 +18,4 @@
 4. 先运行 `python -B -m unittest discover -s tests -p "test_*.py"`。Windows 双版本与两套核心的完整命令见 .github/workflows/split.yml。验证选择、规则更新失败、网段重叠、第三张网卡、单栈和双栈组合。检查不同配置下的 DNS 与路由首条命中，包括误杀、绕行和额外漫游成本。
 5. 构建命令为 `python -B -m tools.build --core .tools/sing-box.exe --run 1`。使用空的构建输出目录。同版 source.zip 的 source/upstream、source/upstream-meta.json 和 source/guards 可分别作为 --pinned、--metadata 和 --guards 参数。发布前运行 `python -B -m tools.audit_bundle dist --run 1`，正式版 run 使用 Actions 的运行编号。
 6. 仅主分支通过检查后可发布。构建或校验失败保留上次可用版本。不要把下载到的上游脚本当作本机可执行代码，不自动改动路由器、校园认证或 Clash Verge 的持久设置。
+7. GitHub 刚创建的草稿可能暂时不在列表中。使用创建响应返回的 ID 上传和发布，只有读操作可以自动重试。重新运行失败的发布作业时先核对已存在的草稿和附件，只补齐缺失文件。任何摘要、所有者或提交冲突都应停止。
