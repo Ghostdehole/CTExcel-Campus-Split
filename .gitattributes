@@ -1,3 +1,6 @@
-data/rules.template text eol=lf
+* text=auto eol=lf
+LICENSES/* -text
+data/*.txt -text
+*.json text eol=lf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf

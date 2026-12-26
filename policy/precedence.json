@@ -1,0 +1,46 @@
+{
+  "before": {
+    "PfBilibiliIntl": [
+      "PfBilibiliCdnIntl"
+    ],
+    "PfBytedanceIntl": [
+      "PfDola",
+      "PfBytedanceAiCn"
+    ],
+    "PfAlibabaIntl": [
+      "PfAlibabacloudIntl",
+      "PfAliyunIntl"
+    ],
+    "PfTvb": [
+      "PfMytvsuper"
+    ],
+    "PfVerisign": [
+      "PfVerisignPki"
+    ],
+    "PfAdsSafe": [
+      "PfTaboola"
+    ],
+    "PfFigma": [
+      "PfAsus",
+      "PfIntel",
+      "PfMicrosoftDev",
+      "PfAmd",
+      "PfQualcomm",
+      "PfHsbc"
+    ],
+    "shopping-global": [
+      "PfAlphabet",
+      "PfNvidia",
+      "PfSony",
+      "PfActivisionBlizzard"
+    ],
+    "PfDomainsWorld": [
+      "PfAkamai",
+      "PfGoogleRegistryTld"
+    ]
+  },
+  "rejectByDefault": [
+    "PfTaboola"
+  ],
+  "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/clients/gui-for-singbox/precedence.json"
+}

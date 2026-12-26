@@ -1,21 +1,45 @@
-﻿校园网和 CTExcel 热点分流 | Windows 10 / 11 | 2026-11-22
+CTExcel Campus Split　Windows 双线使用说明
 
-1. 把整个压缩包解压到可写文件夹。插好通往校园网的网线，同时用 Wi-Fi 连上手机热点。
-2. 双击 Generate.cmd。工具按网卡类型和当前路由识别两个出口，在同一文件夹生成 Dual-Uplink-电脑名.yaml。若发现本机已安装在常用目录的 Mihomo，还会进行语法检查。
-3. 在 Clash Verge Rev 的「订阅」页导入刚生成的 YAML，选择规则模式，开启 IPv6 和虚拟网卡（TUN），关闭 DNS 覆写。若手动保存过 TUN 设置，请确保自动路由和严格路由已开、自动检测出口已关，并核对运行配置中的排除网段。
-4. 配置生效后，可双击 Refresh-DNS.cmd。看到 Windows 提示 DNS 解析缓存已刷新后，回到浏览器按 Ctrl+F5 重新加载页面。如果脚本提示权限不足，可右键选择「以管理员身份运行」。
+一、准备
+请从 GitHub Releases 下载 CTExcel-Campus-Split.zip，完整解压到可写目录。
+https://github.com/Ghostdehole/CTExcel-Campus-Split/releases/latest
 
-升级旧版时请重新运行 Generate.cmd，导入并启用新 YAML。若浏览器为头像或成就徽章选择了公网 IPv6，但热点只有 IPv4，旧配置可能在已命中热点的情况下报 ip version error。新版在单栈热点上按 TLS 或 QUIC 请求中的域名重选可用地址，本地直连网段和校园私网除外。可在 GitHub 个人主页同时检查头像和成就徽章。
+适用条件为 Windows 10 或 11、Clash Verge Rev，以及两条独立的网络。
+先用网线接入校园网并完成认证，再用 Wi-Fi 连接共享 CTExcel 流量的手机。
+只有家用路由器一条外线时，请保留原有配置。两张网卡连同一台路由器不会变成两条线路。
 
-GitHub 头像或图片以后再次显示空白时，也可重复第 4 步。若问题持续，请在浏览器中右键打开出错的图片，然后在 Clash「连接」页检查该请求。GitHub 用户头像的主机通常是 avatars.githubusercontent.com，预期的出口为 CTExcel热点。核对 Clash 当前运行配置中的 tun.strict-route 已开启。若图片单独打开正常，可在原页面按 F12 打开「网络」，按 Ctrl+F5，再查看对应图片的 HTTP 状态或浏览器报告的拦截原因。
+二、首次使用
+1. 先记下原订阅、规则模式、TUN、IPv6 和 DNS 覆写的状态，保留能用的旧配置。
+2. 双击 Check-Links.cmd。核对显示的两张网卡。它检查本机默认路由和地址，无法判定网络资费。
+3. 双击 Generate.cmd，在当前目录生成 Dual-Uplink-电脑名.yaml，含完整规则目录。
+   导入慢时可用 Generate-Active.cmd，只去掉没被当前配置引用的规则集。
+   两个入口都使用上述文件名。要保留两个版本，请分别指定不同的 -OutputPath。
+4. 在 Clash Verge Rev 的「订阅」页导入并选中新 YAML。使用规则模式，开启 TUN 和 IPv6，
+   关闭 DNS 覆写。核对自动路由和严格路由已开启，自动检测出口接口已关闭。
+5. 打开校内页面和 github.com，在「连接」中核对命中规则。前者通常为校园网内网，
+   后者通常为 CTExcel热点。GitHub 图片异常时先核对头像和静态资源的实际连接，
+   必要时双击 Refresh-DNS.cmd 清除系统 DNS 缓存，再按 Ctrl+F5 刷新。
 
-换一台 Windows 电脑时，复制同一份压缩包，在新电脑重复前三步即可。网卡改名、改用另一部手机或局域网网段、校园 DNS 变化时，重新生成并重新导入。Generate.cmd 生成配置文件，Refresh-DNS.cmd 只刷新 Windows DNS 缓存。当前网络设置和已有 Clash 订阅由你控制。
+若用校园 Wi-Fi 和手机 USB 共享，或有多张有线或无线网卡，请在解压目录打开 PowerShell，
+运行 Get-NetAdapter -Physical，按 Name 列填入实际网卡名，不能仅凭类型猜测。
+.\Check-Links.cmd -CampusInterfaceAlias "Wi-Fi" -RoamingInterfaceAlias "以太网 2"
+.\Generate.cmd -CampusInterfaceAlias "Wi-Fi" -RoamingInterfaceAlias "以太网 2" -OutputPath ".\trial.yaml"
 
-有多张有线或无线网卡时，工具会列出候选。在解压目录的 PowerShell 窗口中运行下面的命令，把引号里的内容换成提示中的真实名称。
-.\Generate.cmd -CampusInterfaceAlias "校园网卡名称" -RoamingInterfaceAlias "连接手机的网卡名称"
-若两个出口的局域网网段重叠，先在路由器或热点上调整其中一个网段，再运行生成器。
+三、控制漫游开销
+未知域名先用热点 DNS 解析，最终未匹配流量走热点。大下载前先核对当前连接。
+需要省流时，查看 Choices.metered.txt 并另存为 UTF-8 编码的 Choices.txt。
+已存在 Choices.txt 时请按需合并，避免同一 ID 重复。国际服匹配、国际下载和大陆 CDN 可能不同。
+想自己选时可参考 Choices.example.txt，在同目录用一行一个 ID=出口 的格式填写 Choices.txt。
+.\Generate.cmd -FindRule "Steam"
+.\Generate.cmd -Rules "PfSteamDownloadWorld=campus,PfYoutube=hotspot"
+命令行 -Rules 会替代文件内的选择。删除某行恢复该项默认值。每次修改后重新生成并导入。
+Tracker 与 PCDN 域名规则不能识别所有对端和共享 CDN。节省流量不等于限制套餐总用量。
 
-分流规则以中国大陆域名、区域例外和 IPv4/IPv6 网段为依据，未收录域名继续按目标地址判断。GitHub 页面和资源域名使用热点的真实 DNS 回答。普通 DNS 的 53 端口由 TUN 接管；常见公共 DoH/DoT 服务根据端点路由。
-应用自己的加密 DNS 查询经过该解析服务的出口。校园内部域名依赖本机有线网卡提供的校园 DNS。热点只提供 IPv4 公网通路时，海外双栈站点使用 IPv4。
-
-data\rules.template 是内联规则快照。data\sources.json 记录来源、时间、校验和、冲突处理与公共 DNS 目录。重新生成会适配当前网卡，规则内容保持本次下载的版本。
+四、更新和回退
+普通生成不下载规则。需要新数据时，在合适的网络下运行 Update-Rules.cmd。
+工具只读取已验证压缩包里的规则数据并缓存到 .rules-cache，下载失败保留可用旧版。
+已导入的 YAML 不会自行变化，含时效防护的规则也只在生成时检查过期状态。
+若用了源码包，首次请运行 Update-Rules.cmd。更新脚本请另行解压新版，再带回自选项。
+改名、换热点或网段、改变 IPv4/IPv6 可用性或 DNS 后请重新检查、生成、导入。
+断线或出口不符时先暂停大流量传输，切回原订阅及原有网络开关。无需修改路由器。
+更多例子见 README.md 和 docs/双线排障.md。来源和许可见 THIRD_PARTY_NOTICES.md。

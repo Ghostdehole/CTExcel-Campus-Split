@@ -1,2 +1,10 @@
 Dual-Uplink-*.yaml
 .Dual-Uplink-*.yaml
+.rules-cache/
+__pycache__/
+*.pyc
+build/
+dist/
+.tools/
+Choices.txt
+data/

@@ -1,0 +1,104 @@
+name: Campus and CTExcel
+on:
+  push:
+    branches: [main, 'verify/**']
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # UTC. 09:17 Beijing, with a second check at 13:17 after delayed publications.
+    - cron: '17 1,5 * * *'
+
+permissions:
+  contents: read
+concurrency:
+  group: campus-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the latest public releases
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B -m tools.check_update
+
+  windows:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 35
+    env:
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Test the converters and release checks
+        run: python -m unittest discover -s tests -p "test_*.py"
+      - name: Verify pinned official tools
+        run: python tools/install_tools.py .tools
+      - name: Build from one published routing-rules release
+        env:
+          GITHUB_API_READ_TOKEN: ${{ github.token }}
+        run: python -m tools.build --run "$env:GITHUB_RUN_NUMBER" --core .tools/sing-box.exe
+      - name: Windows PowerShell 5.1 and Mihomo 1.19.33
+        shell: powershell
+        run: |
+          .\tests\interfaces.ps1
+          .\tests\snapshot.ps1
+          .\tests\generate.ps1 -Root build
+          .\tests\profiles.ps1 -TemplatePath build\core.template -CorePath .tools\mihomo-compat.exe
+          .\tests\profiles.ps1 -TemplatePath build\data\rules.template -CorePath .tools\mihomo-compat.exe -SmokeOnly
+      - name: PowerShell 7 and Mihomo 1.19.36
+        shell: pwsh
+        run: |
+          .\tests\interfaces.ps1
+          .\tests\snapshot.ps1
+          .\tests\generate.ps1 -Root build
+          .\tests\profiles.ps1 -TemplatePath build\core.template -CorePath .tools\mihomo.exe
+          .\tests\choices.ps1 -Root build -CorePath .tools\mihomo.exe
+      - name: Verify delivery bytes and portable layout
+        run: python -m tools.audit_bundle dist --run "$env:GITHUB_RUN_NUMBER"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: verified-delivery
+          path: dist/
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
+
+  publish:
+    needs: windows
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.repository == 'Ghostdehole/CTExcel-Campus-Split'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-delivery
+          path: dist
+      - name: Recheck identity and promote a verified draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B -m tools.check_update
+          python3 -B -m tools.publish dist

@@ -1,32 +1,80 @@
 # CTExcel Campus Split
 
-在 Windows 10/11 上同时使用校园网和手机热点。校园网通过以太网接入，CTExcel 漫游流量通过 Wi-Fi 热点接入。生成器读取当前电脑的网卡、路由和 DNS，生成可导入 Clash Verge Rev 的 Mihomo 配置。中国大陆网站优先走校园网，海外网站优先走热点。
+**用校园网下载，用 CTExcel 手机热点访问海外服务。** 适用于 Windows 10/11 上同时接入两条线路的电脑。工具按本机网卡和 DNS 生成一份可直接导入 Clash Verge Rev 的 Mihomo 配置。只在电脑上运行，校园网与热点各自直连，不需要购买代理节点。
 
-## 使用
+规则取自 [Ghostdehole/routing-rules 正式发行版](https://github.com/Ghostdehole/routing-rules/releases/latest)。本项目保留它的平台分类、域名、IPv4/IPv6 范围和可选防护，为校园认证、网卡绑定、漫游开销和单栈热点单独调整。上游来源包括 V2Fly、Loyalsoldier、felixonmars、DB-IP、HaGeZi 和秋风等，详见[来源与许可](./THIRD_PARTY_NOTICES.md)。[Windows 更新下载](https://learn.microsoft.com/en-us/windows/privacy/windows-11-endpoints-non-enterprise-editions)和[传递优化](https://learn.microsoft.com/en-us/windows/deployment/do/delivery-optimization-endpoints)另按微软端点说明核对。
 
-1. 在本仓库选择 **Code → Download ZIP** 并完整解压。接好网线，同时连接手机热点。
-2. 双击 **Generate.cmd**。生成器会在同一目录写入 **Dual-Uplink-电脑名.yaml**。
-3. 在 Clash Verge Rev 的「订阅」页导入生成的 YAML，选择**规则模式**，开启 **IPv6** 和 **TUN**，关闭 **DNS 覆写**。曾手动设置过 TUN 时，核对自动路由和严格路由已开启，自动检测出口接口已关闭。
-4. 新配置生效后，可双击 **Refresh-DNS.cmd** 刷新 Windows 的 DNS 缓存，再回到浏览器按 **Ctrl+F5** 重新加载页面。分别访问百度和 GitHub，在 Clash 的「连接」页核对校园网和热点两个出口。
+[下载 Windows 完整包](https://github.com/Ghostdehole/CTExcel-Campus-Split/releases/latest/download/CTExcel-Campus-Split.zip) · [版本和校验值](https://github.com/Ghostdehole/CTExcel-Campus-Split/releases/latest) · [双线排障](./docs/双线排障.md) · [构建记录](https://github.com/Ghostdehole/CTExcel-Campus-Split/actions/workflows/split.yml)
 
-换电脑、改网卡名或更换了网段或校园 DNS 时，重新运行生成器并导入新配置。如果存在多个候选网卡，可在解压目录的 PowerShell 窗口指定真实名称。
+## 三步开始
+
+1. 下载并**完整解压**上面的 Windows 包。先通过校园网认证，再连 CTExcel 热点。双击 `Check-Links.cmd`，确认校园网和热点对应两张不同的网卡。默认有线接校园网、Wi-Fi 接热点。校园 Wi-Fi 搭配手机 USB 共享时要手动指定角色。
+2. 双击 `Generate.cmd`，得到 `Dual-Uplink-电脑名.yaml`。它包含完整内联目录。若设备内存有限或客户端导入较慢，用 `Generate-Active.cmd` 仅导出当前引用的规则。**在选择相同的情况下，两者的路由、DNS 和保留的规则内容相同。** 两个入口默认使用同一个文件名。
+3. 保留原有配置，在 Clash Verge Rev 的「订阅」中导入并选中新文件。选**规则模式**，开启 **TUN 和 IPv6**，关闭 **DNS 覆写**。核对 TUN 自动路由和严格路由已开启、自动检测出口接口已关闭。先打开校内网页和 GitHub，在「连接」中确认出口，再开始大文件下载。
+
+只接入一条线路时请继续使用原配置。预检只读取本机信息，无法判断哪张卡实际计费、校园认证是否有效，也不会打开代理或改系统网络。更换热点、网卡、地址族、网段或校园 DNS 后，请重新检查、生成并导入。
+
+## 哪些流量会用到手机
+
+| 场景 | 默认出口 | 需要注意 |
+| --- | --- | --- |
+| 校内名称、`.edu.cn`、认证入口、校园私网 | 校园网内网 | 使用校园接口提供的解析服务。热点本地网段保留在热点接口。 |
+| 微信、国内视频、国内游戏 CDN、镜像、Windows 更新下载 | 校园网 | 更新下载与微软登录、商店网页分开处理。 |
+| GitHub 及其头像、图片和静态资源 | CTExcel 热点 | 返回真实地址。单栈线路可按能识别的 TLS 或 QUIC 域名重新选取可用地址。 |
+| Steam | 大陆下载走校园网，全球下载和社区走热点 | 流量紧张时可单独调整全球下载。 |
+| 已知国内、海外公共加密 DNS | 分别走校园网、热点 | 未识别的 853 和常用海外 STUN 端口默认走热点，校内地址和微信优先。 |
+| 无域名记录的请求 | 先用热点 DNS，再按目标 IP 判断，最终走热点 | 即使目标 IP 归属大陆，解析也可能产生少量热点流量。 |
+
+**省流建议**　查看 [Choices.metered.txt](./Choices.metered.txt)，按需另存为同目录的 `Choices.txt` 再生成。已有个人选择时只合并需要的行。预设优先使用校园网下载 Steam 游戏，保留商店、社区、登录原出口，补充国内游戏 CDN、镜像与存储，拒绝已知国内 PCDN 域名。无法保证所有 P2P 对端、共享 CDN、加密 DNS 或未识别流量都走校园网。下载前请以实际连接为准。
+
+## 选择某个服务
+
+在解压目录打开 PowerShell，按中文名称或规则 ID 搜索。查找和生成都可以离线完成。
 
 ```powershell
-.\Generate.cmd -CampusInterfaceAlias "Ethernet 2" -RoamingInterfaceAlias "Wi-Fi"
+.\Generate.cmd -FindRule "Steam"
+.\Generate.cmd -FindRule "微软"
+.\Generate.cmd -Rules "PfSteamDownloadWorld=campus,PfYoutube=hotspot" -OutputPath ".\trial.yaml"
 ```
 
-## GitHub 头像、图片或成就徽章加载失败
+长期使用可复制 [Choices.example.txt](./Choices.example.txt) 为 UTF-8 编码的 `Choices.txt`，每行填写一个选择。允许的值见 `-FindRule` 结果的 `via` 列。指定 `-Rules` 会替代本次文件选择。删除某行可恢复默认，`off` 表示默认未启用。不要把同一服务及其别名设为两个不同方向。
 
-旧版配置在 IPv4 热点上可能出现「仓库能打开，头像和徽章却是空白」。浏览器有时会直接连接图片 CDN 的公网 IPv6 地址，即使规则选中了热点，旧配置也可能报 `ip version error`。升级时请重新运行 **Generate.cmd**，在 Clash Verge 中导入并启用新生成的 YAML。
+| 用途 | 可填写的示例 |
+| --- | --- |
+| Steam 全球下载改用校园网 | `PfSteamDownloadWorld=campus` |
+| 只阻断 Steam 全球下载 | `PfSteamDownloadWorld=reject` |
+| 让 GitHub 继续使用热点 | `PfGithub=hotspot` |
+| 选用 PRO + TIF Mini + 秋风 | `ext:balanced-combined=reject` |
+| 启用活跃仿冒网站防护 | `ext:phishing-active=reject` |
 
-生成器检测到热点只支持一种 IP 地址族时，会让 Mihomo 对 443、8443 端口上能识别域名的 TLS 和 QUIC 请求按域名重新解析。这样，浏览器选中的 IPv6 图片地址可以通过仅支持 IPv4 的热点访问。本地直连网段和校园私有地址排除在这项处理之外。
+平台选项修改原位置。扩展按同版 `selections.json` 指定的顺序插入，同时保护校内、微信和解析规则。地区集合通常位于具体服务之后。优先级由第一条命中的规则决定，和 `Choices.txt` 的行序无关。广告例外只解除对应的广告命中，不强制改出口，也不豁免独立威胁拦截。有限期防护在生成时检查时效，过期后跳过活跃仿冒，组合包改用 PRO 和秋风。**已经导入的静态 YAML 不会自动过期。**
 
-验证时可打开 GitHub 个人主页，分别看头像和成就徽章，并在 Clash「连接」页确认 `avatars.githubusercontent.com` 与 `github.githubassets.com` 都走 **CTExcel热点**。若网页仍保留旧的失败结果，运行 **Refresh-DNS.cmd** 后按 **Ctrl+F5**。其他仍缺失的图片可在浏览器开发者工具「网络」中查看请求地址和错误。
+需要手动指定接口时，以 `Get-NetAdapter -Physical` 返回的 `Name` 为准，预检和生成都要指定。下例适用于校园 Wi-Fi 加手机 USB 网卡。
 
-## 规则与兼容性
+```powershell
+.\Check-Links.cmd -CampusInterfaceAlias "Wi-Fi" -RoamingInterfaceAlias "以太网 2"
+.\Generate.cmd -CampusInterfaceAlias "Wi-Fi" -RoamingInterfaceAlias "以太网 2"
+```
 
-2026-11-22 快照包含 142,830 条精确域名或后缀规则、160 条正则规则和 9,860 个大陆 IPv4/IPv6 网段。未收录域名按目标 IP 判断。GitHub 页面与静态资源使用真实 DNS 回答，以兼容浏览器的本地网络访问检查。
+## 更新和回退
 
-规则已内置，生成时可离线运行。公开数据会随时间变化，跨地区 CDN 可能影响归类。生成器已在 Windows 11 实机运行，Windows 10 兼容性通过 PowerShell 5.1 和模拟网卡测试检查。
+- GitHub Actions 每日北京时间 **09:17** 检查上游，**13:17** 补查。调度可能延迟。上游版本、清单、例外和本项目提交都没变时，跳过耗时的 Windows 构建。
+- 在你选好的网络中运行 `Update-Rules.cmd`。它校验最新正式包并更新本地规则缓存，不执行下载包内的脚本。失败时保留已校验的本地版本。重新生成、导入并选中新 YAML 后才会切换。脚本升级请解压新的完整包并带回个人选择。
+- 源码 ZIP 不含大体积规则。用源码时先运行 `Update-Rules.cmd`。普通生成、预检和查找不会在漫游期间静默下载整包。
+- 异常时先暂停大流量任务，在 Clash Verge Rev 中切回保留的上一份配置，恢复先前的模式与开关。详情见[排障与回退](./docs/双线排障.md)。
 
-[详细使用说明](./使用说明.txt) · [规则来源、校验和及验证记录](./data/sources.json)
+## 如何核对覆盖
+
+每次发布都有 [sources.json](https://github.com/Ghostdehole/CTExcel-Campus-Split/releases/latest/download/sources.json)。完整包中的 `data/coverage.md` 说明收录量、默认实际引用量和首条规则回放结果。两者的差额包括未选择的地区、专项控制与扩展。一个服务可拆成域名、正则、IPv4 和 IPv6 多个内联组。不同服务可能共享域名或网段，匹配条件数不等于独立网站数。
+
+| 文件或目录 | 用途 |
+| --- | --- |
+| `data/catalog.csv` | 本次完整包的可选项、默认值、允许出口和有效期。更新缓存后用 `-FindRule` 查询当前目录。 |
+| `data/bindings.json` | 核心 SRS 路径、复用关系和端口条件。UDP 443 只记录为可选传输条件，不全局阻断。Mihomo 通过已知域名和端口处理 STUN，不能识别所有自定义端口。 |
+| `data/checks.json`、`data/reachability.json` | 首条匹配、需依赖 IP 的样本、各平台能命中的具体例子。 |
+| `policy/` 与 `tests/` | 校园例外、DNS 分类、优先级、公开测试样本。 |
+| `tools/`、`source.zip` | 构建程序与同次发行的可编辑数据、输入清单和上游原件。 |
+
+构建使用官方 sing-box 1.14.9 读取 SRS，核对 GeoData、扩展分片、许可和 SHA-256。生成的 YAML 直接内联，运行时无需下载 GeoSite、GeoIP 或外部规则文件。Windows PowerShell 5.1、PowerShell 7、Mihomo 1.19.33 和 1.19.36 在模拟双网卡上离线验证。实际出口、认证和计费仍需在两条真实线路上核对。
+
+[使用说明](./使用说明.txt) · [第三方声明](./THIRD_PARTY_NOTICES.md) · [IP Geolocation by DB-IP](https://db-ip.com/)

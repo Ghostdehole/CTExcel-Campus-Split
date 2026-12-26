@@ -1,0 +1,949 @@
+[
+  {
+    "host": "www.chinamobile.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "移动内地官网和香港测速站共用母域。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L493"
+  },
+  {
+    "host": "speedtest.hk.chinamobile.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "移动香港测速例外优先于内地母域。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/delivery/test_carriers.py#L17-L18"
+  },
+  {
+    "host": "login.10086.cn",
+    "route": "campus",
+    "dns": "campus",
+    "why": "移动网上营业厅登录走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/delivery/test_carriers.py#L13-L16"
+  },
+  {
+    "host": "uac.10010.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "联通营业厅账户认证走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/delivery/test_carriers.py#L13-L16"
+  },
+  {
+    "host": "enrichgw.10010.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "联通一键登录网关须避开广告误拦。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/delivery/test_carriers.py#L13-L23"
+  },
+  {
+    "host": "msv6.wosms.cn",
+    "route": "campus",
+    "dns": "campus",
+    "why": "联通号码登录协议页须避开广告误拦。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/delivery/test_carriers.py#L13-L23"
+  },
+  {
+    "host": "login.189.cn",
+    "route": "campus",
+    "dns": "campus",
+    "why": "电信营业厅登录走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/delivery/test_carriers.py#L13-L16"
+  },
+  {
+    "host": "m.10099.com.cn",
+    "route": "campus",
+    "dns": "campus",
+    "why": "广电移动营业厅走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/delivery/test_carriers.py#L13-L16"
+  },
+  {
+    "host": "cuniq.sg",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "联通新加坡业务走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/delivery/test_carriers.py#L17-L18"
+  },
+  {
+    "host": "chinatelecomglobal.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "中国电信国际业务走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/delivery/test_carriers.py#L17-L18"
+  },
+  {
+    "host": "ctexcel.com.hk",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "CTExcel 香港站走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L127"
+  },
+  {
+    "host": "ctexcel.us",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "CTExcel 美国站走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L129"
+  },
+  {
+    "host": "www.ctm.net",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "澳门电讯官网沿用未命中域名的默认热点出口。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L507"
+  },
+  {
+    "host": "www.example.mo",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "沿用上游离线样本，检查澳门后缀。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/routing_rules/policy/replay.py#L42"
+  },
+  {
+    "host": "intel.com.tw",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "英特尔台湾地区站点走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L225"
+  },
+  {
+    "host": "www.mtr.com.hk",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "香港港铁公共服务走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L586"
+  },
+  {
+    "host": "oasisauth.h3c.com",
+    "route": "campus",
+    "dns": "internal",
+    "why": "H3C 校园认证入口使用校园内部解析。",
+    "source": "https://github.com/Ghostdehole/CTExcel-Campus-Split/blob/06c83befdac820c9789c061bdd5d443fb203613c/data/rules.template#L1005-L1017"
+  },
+  {
+    "host": "www.bistu.edu.cn",
+    "route": "campus",
+    "dns": "internal",
+    "why": "高校站点走校园网，使用校园内部解析。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L478"
+  },
+  {
+    "host": "mirrors.tuna.tsinghua.edu.cn",
+    "route": "campus",
+    "dns": "internal",
+    "why": "教育网镜像仍按 edu.cn 使用校园内部解析。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L291"
+  },
+  {
+    "host": "passport2.chaoxing.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "超星统一登录使用校园网公共解析。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L331"
+  },
+  {
+    "host": "shanghai.nyu.edu",
+    "route": "campus",
+    "dns": "campus",
+    "why": "上海纽约大学校区精确匹配境内教育规则。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/routing_rules/policy/replay.py#L27"
+  },
+  {
+    "host": "www.nyu.edu",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "纽约大学主站沿用未命中域名的默认热点出口。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/routing_rules/policy/replay.py#L27"
+  },
+  {
+    "host": "long.weixin.qq.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "微信长连接使用校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L253"
+  },
+  {
+    "host": "mmsns.qpic.cn",
+    "route": "campus",
+    "dns": "campus",
+    "why": "微信朋友圈图片使用校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/wechat.json#L51-L71"
+  },
+  {
+    "host": "servicewechat.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "微信小程序服务走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L363"
+  },
+  {
+    "host": "dns.weixin.qq.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "微信 HTTPDNS 服务与境外公共解析器分开处理。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L148"
+  },
+  {
+    "host": "stun.weixin.qq.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "微信通话的 STUN 端点走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L389"
+  },
+  {
+    "host": "stun.l.google.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "谷歌 STUN 端点走热点，避免通话规则覆盖整个协议。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L388"
+  },
+  {
+    "host": "pay.weixin.qq.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "微信支付入口走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L332"
+  },
+  {
+    "host": "www.alipay.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "支付宝内地站走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L457"
+  },
+  {
+    "host": "www.alipayhk.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "AlipayHK 独立走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/delivery/test_service_boundaries.py#L61-L66"
+  },
+  {
+    "host": "www.paypal.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "PayPal 国际支付入口走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L598"
+  },
+  {
+    "host": "www.paypalobjects.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "PayPal 静态资源和支付页面使用同一出口。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L599"
+  },
+  {
+    "host": "alibaba.cdn.steampipe.steamcontent.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "Steam 阿里下载节点优先于全球下载后缀。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/delivery/test_service_overlays.py#L47-L49"
+  },
+  {
+    "host": "cache1-lax1.steamcontent.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Steam 海外下载节点走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/delivery/test_service_overlays.py#L47-L49"
+  },
+  {
+    "host": "login.steampowered.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Steam 登录不套用境内下载例外。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L250"
+  },
+  {
+    "host": "assets1.xboxlive.cn",
+    "route": "campus",
+    "dns": "campus",
+    "why": "Xbox 中国下载资源走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/extension-games.json#L23"
+  },
+  {
+    "host": "assets1.xboxlive.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Xbox 国际下载资源走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L78"
+  },
+  {
+    "host": "epicgames-download1-1251447533.file.myqcloud.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "Epic 国内下载节点只匹配已确认的腾讯云主机。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/extension-games.json#L28"
+  },
+  {
+    "host": "download.epicgames.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Epic 国际下载服务走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/extension-games.json#L29"
+  },
+  {
+    "host": "github.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "GitHub 主站走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L42"
+  },
+  {
+    "host": "github.githubassets.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "GitHub 页面脚本和样式与主站同线。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L182"
+  },
+  {
+    "host": "avatars.githubusercontent.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "GitHub 头像资源须避开广告误拦。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L84"
+  },
+  {
+    "host": "raw.githubusercontent.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "GitHub 原始文件走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L351"
+  },
+  {
+    "host": "objects.githubusercontent.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "GitHub 对象下载走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L313"
+  },
+  {
+    "host": "connectivitycheck.gstatic.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Android 的 Gstatic 联网检测须避开广告误拦。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L122"
+  },
+  {
+    "host": "connectivitycheck.android.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Android 独立域名的联网检测走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/route-dns-cases.json#L7"
+  },
+  {
+    "host": "connectivitycheck.googleapis.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Google APIs 联网检测走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/route-dns-cases.json#L7"
+  },
+  {
+    "host": "dl.google.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "谷歌下载入口按境内例外处理。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L146"
+  },
+  {
+    "host": "captive.apple.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "苹果门户检测走校园网以支持校园网认证。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L98"
+  },
+  {
+    "host": "apps.apple.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "App Store 页面使用境内服务规则。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L72"
+  },
+  {
+    "host": "account.apple.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "苹果账户认证走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/delivery/test_service_boundaries.py#L20-L32"
+  },
+  {
+    "host": "itunes.apple.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "iTunes 根域精确匹配苹果境内服务规则。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L231"
+  },
+  {
+    "host": "buy.itunes.apple.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "iTunes 根域的境内例外不扩展到购买子域。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L95"
+  },
+  {
+    "host": "ocsp.apple.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "苹果证书状态查询走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/route-dns-cases.json#L47"
+  },
+  {
+    "host": "www.icloud.com.cn",
+    "route": "campus",
+    "dns": "campus",
+    "why": "iCloud 中国大陆入口走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L554"
+  },
+  {
+    "host": "www.icloud.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "iCloud 国际入口走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/delivery/test_service_boundaries.py#L20-L32"
+  },
+  {
+    "host": "dns.alidns.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "阿里公共 DNS 端点用校园网出口和解析。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/network.json#L80-L86"
+  },
+  {
+    "host": "doh.pub",
+    "route": "campus",
+    "dns": "campus",
+    "why": "腾讯 DNSPod 的 DoH 端点走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/network.json#L80-L86"
+  },
+  {
+    "host": "dns.google",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "谷歌公共 DNS 端点走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/network.json#L99-L114"
+  },
+  {
+    "host": "cloudflare-dns.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Cloudflare 公共 DNS 端点走热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/network.json#L99-L114"
+  },
+  {
+    "host": "use-application-dns.net",
+    "route": "reject",
+    "why": "拒绝 Firefox 默认加密 DNS 探测域名。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/routing_rules/policy/replay.py#L20"
+  },
+  {
+    "host": "api.bilibili.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "哔哩哔哩通用接口不能随广告域一起拦截。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/security/test_ad_guards.py#L47-L50"
+  },
+  {
+    "host": "passport.bilibili.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "哔哩哔哩登录接口须避开广告误拦。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/security/test_ad_guards.py#L47-L50"
+  },
+  {
+    "host": "data.bilibili.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "哔哩哔哩共用数据接口不能按名称误拦。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/security/test_ad_guards.py#L47-L50"
+  },
+  {
+    "host": "cm.bilibili.com",
+    "route": "reject",
+    "why": "哔哩哔哩广告跳转主机须精确拦截。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/tests/security/test_ad_guards.py#L39-L46"
+  },
+  {
+    "host": "dataflow.biliapi.com",
+    "route": "reject",
+    "why": "哔哩哔哩独立遥测主机须精确拦截。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/bilibili-ads.json#L9-L13"
+  },
+  {
+    "host": "www.bilibili.tv",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "哔哩哔哩国际站使用热点。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L475"
+  },
+  {
+    "host": "challenges.cloudflare.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Cloudflare 人机验证须避开广告误拦。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L107"
+  },
+  {
+    "host": "adnxs.com",
+    "route": "reject",
+    "why": "上游广告域根域应命中拒绝规则。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/routing_rules/policy/replay.py#L42"
+  },
+  {
+    "host": "taboola.com",
+    "route": "reject",
+    "why": "按 Taboola 整域规则拒绝，官网也会受影响。",
+    "source": "https://github.com/v2fly/domain-list-community/blob/2c22408bf551d648cad456c14499ca7a508e8952/data/taboola#L1-L4"
+  },
+  {
+    "host": "ctexcel.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "CTExcel 主域也出现在国内通用分类中，运营商专项规则应优先。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L126"
+  },
+  {
+    "host": "ctexcel.ca",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "CTExcel 加拿大站使用漫游线路。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L125"
+  },
+  {
+    "host": "ctexcel.fr",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "CTExcel 法国站使用漫游线路。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L128"
+  },
+  {
+    "host": "www.ctexcel.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "以 www 子域检验 CTExcel 国际业务的后缀匹配。",
+    "source": "https://github.com/v2fly/domain-list-community/blob/2c22408bf551d648cad456c14499ca7a508e8952/data/ctexcel#L1-L5"
+  },
+  {
+    "host": "chinatelecomhk.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "中国电信香港站与内地营业厅分开选线。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L113"
+  },
+  {
+    "host": "lan.bistu.edu.cn",
+    "route": "campus",
+    "dns": "internal",
+    "why": "北信科有线认证通过校园内部 DNS 解析。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/test_education.py#L19-L27"
+  },
+  {
+    "host": "wlan.bistu.edu.cn",
+    "route": "campus",
+    "dns": "internal",
+    "why": "北信科无线认证与有线认证使用同一校园出口。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/test_education.py#L19-L27"
+  },
+  {
+    "host": "smart.bistu.edu.cn",
+    "route": "campus",
+    "dns": "internal",
+    "why": "校园综合门户沿用校内解析，避免登录时切换出口。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/test_education.py#L19-L27"
+  },
+  {
+    "host": "vpn.bistu.edu.cn",
+    "route": "campus",
+    "dns": "internal",
+    "why": "校方 VPN 入口沿用教育网内部解析。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/test_education.py#L19-L27"
+  },
+  {
+    "host": "instant.arubanetworks.com",
+    "route": "campus",
+    "dns": "internal",
+    "why": "Aruba 本地管理入口使用内网解析。",
+    "source": "https://github.com/v2fly/domain-list-community/blob/2c22408bf551d648cad456c14499ca7a508e8952/data/private#L127"
+  },
+  {
+    "host": "home.arpa",
+    "route": "campus",
+    "dns": "internal",
+    "why": "本地专用域 home.arpa 不应交给漫游 DNS。",
+    "source": "https://github.com/v2fly/domain-list-community/blob/2c22408bf551d648cad456c14499ca7a508e8952/data/private#L18"
+  },
+  {
+    "host": "localhost.localdomain",
+    "route": "campus",
+    "dns": "internal",
+    "why": "本地主机名按内网规则处理。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/scenarios.json#L658-L664"
+  },
+  {
+    "host": "dot.pub",
+    "route": "campus",
+    "dns": "campus",
+    "why": "DNSPod 的加密 DNS 域名与 doh.pub 同走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/network.json#L80-L86"
+  },
+  {
+    "host": "dns.quad9.net",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Quad9 公共 DNS 使用漫游线路。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/network.json#L99-L114"
+  },
+  {
+    "host": "dns.google.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "谷歌公共 DNS 的备用域名使用漫游线路。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/network.json#L99-L114"
+  },
+  {
+    "host": "camo.githubusercontent.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "GitHub 代理显示的外链图片与页面使用同一出口。",
+    "source": "https://github.com/github/docs/blob/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/authentication/keeping-your-account-and-data-secure/about-anonymized-urls.md#L96"
+  },
+  {
+    "host": "github-production-repository-image-32fea6.s3.amazonaws.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "GitHub 仓库图片使用已列出的独立 S3 主机。",
+    "source": "https://github.com/v2fly/domain-list-community/blob/2c22408bf551d648cad456c14499ca7a508e8952/data/github#L34-L40"
+  },
+  {
+    "host": "github-production-user-asset-6210df.s3.amazonaws.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "GitHub 用户上传资源与仓库预览图保持同线。",
+    "source": "https://github.com/v2fly/domain-list-community/blob/2c22408bf551d648cad456c14499ca7a508e8952/data/github#L34-L40"
+  },
+  {
+    "host": "release-assets.githubusercontent.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "GitHub 发布附件下载与主站同线并避开广告误拦。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/ad-guards.json#L27"
+  },
+  {
+    "host": "codeload.github.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "GitHub 源码压缩包下载使用漫游线路。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/ad-guards.json#L27"
+  },
+  {
+    "host": "ghcr.io",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "GitHub 容器镜像仓库使用漫游线路。",
+    "source": "https://github.com/v2fly/domain-list-community/blob/2c22408bf551d648cad456c14499ca7a508e8952/data/github#L7"
+  },
+  {
+    "host": "play.google.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Google Play 商店主站走热点。",
+    "source": "https://github.com/v2fly/domain-list-community/blob/2c22408bf551d648cad456c14499ca7a508e8952/data/google-play#L5"
+  },
+  {
+    "host": "play-lh.googleusercontent.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Google Play 应用图标与商店页面使用同一出口。",
+    "source": "https://github.com/v2fly/domain-list-community/blob/2c22408bf551d648cad456c14499ca7a508e8952/data/google-play#L4"
+  },
+  {
+    "host": "play.googleapis.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Google Play 接口与商店页面使用同一出口。",
+    "source": "https://github.com/v2fly/domain-list-community/blob/2c22408bf551d648cad456c14499ca7a508e8952/data/google-play#L6"
+  },
+  {
+    "host": "redirector.c.play.google.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "Google Play 下载重定向主机有单独的境内标记。",
+    "source": "https://github.com/v2fly/domain-list-community/blob/2c22408bf551d648cad456c14499ca7a508e8952/data/google-play#L9-L16"
+  },
+  {
+    "host": "services.googleapis.cn",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "谷歌服务接口优先匹配 Google 规则，不按 .cn 一概直连。",
+    "source": "https://github.com/v2fly/domain-list-community/blob/2c22408bf551d648cad456c14499ca7a508e8952/data/google#L354"
+  },
+  {
+    "host": "apps.microsoft.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Microsoft Store 网页使用漫游线路。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L73"
+  },
+  {
+    "host": "storeedgefd.dsx.mp.microsoft.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "Microsoft Store 的这个服务入口按已发布的境内例外走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L387"
+  },
+  {
+    "host": "iosapps.itunes.apple.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "iOS 应用下载主机有独立的境内标记。",
+    "source": "https://github.com/v2fly/domain-list-community/blob/2c22408bf551d648cad456c14499ca7a508e8952/data/itunes#L57-L75"
+  },
+  {
+    "host": "testflight.apple.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "TestFlight 测试分发服务不套用应用下载的境内例外。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L401"
+  },
+  {
+    "host": "swcdn.apple.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "苹果系统更新下载节点使用校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/extension-services.json#L61"
+  },
+  {
+    "host": "gdmf.apple.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "苹果更新查询服务与更新包下载节点分开选线。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/extension-services.json#L44"
+  },
+  {
+    "host": "pypi.tuna.tsinghua.edu.cn",
+    "route": "campus",
+    "dns": "internal",
+    "why": "清华 PyPI 镜像按 edu.cn 走校内解析。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/scenarios.json#L332-L347"
+  },
+  {
+    "host": "mirrors.ustc.edu.cn",
+    "route": "campus",
+    "dns": "internal",
+    "why": "中科大软件镜像优先保留教育网内部解析。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/scenarios.json#L332-L347"
+  },
+  {
+    "host": "mirrors.aliyun.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "阿里云镜像站走校园网公共 DNS。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/scenarios.json#L332-L347"
+  },
+  {
+    "host": "registry.npmmirror.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "npm 境内镜像使用校园网公共 DNS。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/scenarios.json#L332-L347"
+  },
+  {
+    "host": "registry.npmjs.org",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "npm 官方仓库与境内镜像分开选线。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/ad-guards.json#L27"
+  },
+  {
+    "host": "files.pythonhosted.org",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "PyPI 官方文件下载使用漫游线路。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/ad-guards.json#L27"
+  },
+  {
+    "host": "dl.delivery.mp.microsoft.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "Windows 更新包分发主机走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/extension-network.json#L22"
+  },
+  {
+    "host": "officecdn.microsoft.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "Office 大型安装包走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L314"
+  },
+  {
+    "host": "vscode.download.prss.microsoft.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "VS Code 下载入口按已发布的境内例外选线。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L427"
+  },
+  {
+    "host": "cloud.189.cn",
+    "route": "campus",
+    "dns": "campus",
+    "why": "电信天翼云盘使用校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L118"
+  },
+  {
+    "host": "onedrive.live.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "OneDrive 国际文件服务保持漫游出口。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/extension-network.json#L23"
+  },
+  {
+    "host": "cdn-ali.content.steamchina.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "蒸汽平台阿里下载节点走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/routing_rules/policy/replay.py#L39"
+  },
+  {
+    "host": "gs2.ww.prod.dl.playstation.net",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "PlayStation 全球下载节点使用漫游线路。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/extension-games.json#L21"
+  },
+  {
+    "host": "blzdist-wow.necdn.leihuo.netease.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "魔兽世界国服分发节点走校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/extension-games.json#L38"
+  },
+  {
+    "host": "us.cdn.blizzard.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "暴雪美区下载与国服分发节点分开选线。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/extension-games.json#L39"
+  },
+  {
+    "host": "mtalk.google.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "安卓推送长连接保持在漫游线路。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/extension-network.json#L25"
+  },
+  {
+    "host": "fcm.googleapis.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Firebase 推送接口与长连接保持同线。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/extension-network.json#L25"
+  },
+  {
+    "host": "init.push.apple.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "苹果推送初始化走热点，避免套用下载例外。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/public-services.json#L222"
+  },
+  {
+    "host": "www.msftconnecttest.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Windows 联网检测应避开广告误拦并使用漫游线路。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/ad-guards.json#L22"
+  },
+  {
+    "host": "connectivitycheck.platform.hicloud.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "华为设备的联网检测使用校园网。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/route-dns-cases.json#L12"
+  },
+  {
+    "host": "voip.weixin.qq.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "微信语音入口和通话协商保持同线。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/wechat.json#L108-L120"
+  },
+  {
+    "host": "turn.cloudflare.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "境外 TURN 中继走漫游线路。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/network.json#L61-L78"
+  },
+  {
+    "host": "gateway.discord.gg",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Discord 实时网关使用漫游线路。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/extension-network.json#L9"
+  },
+  {
+    "host": "discord.media",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Discord 语音服务与实时网关使用同一出口。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/extension-network.json#L8"
+  },
+  {
+    "host": "user.auth.xboxlive.com",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "Xbox 联机认证使用漫游线路。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/extension-games.json#L25"
+  },
+  {
+    "host": "gamesafe.qq.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "腾讯游戏反作弊服务沿用境内游戏线路。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/63b5b87ddf2e96ec3a24fb854c5ccbc75a43c272/policies/route-dns-cases.json#L17"
+  },
+  {
+    "host": "fe3.delivery.mp.microsoft.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "微软补丁和商店下载不跟随微软总组。",
+    "source": "https://learn.microsoft.com/en-us/windows/privacy/windows-11-endpoints-non-enterprise-editions"
+  },
+  {
+    "host": "fe3cr.delivery.mp.microsoft.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "分发服务使用校园出口和校园公共 DNS。",
+    "source": "https://learn.microsoft.com/en-us/windows/privacy/windows-11-endpoints-non-enterprise-editions"
+  },
+  {
+    "host": "tlu.dl.delivery.mp.microsoft.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "商店软件包子域使用校园出口。",
+    "source": "https://learn.microsoft.com/en-us/windows/privacy/windows-11-endpoints-non-enterprise-editions"
+  },
+  {
+    "host": "array101-prod.do.dsp.mp.microsoft.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "Windows 更新分发服务使用校园出口。",
+    "source": "https://learn.microsoft.com/en-us/windows/deployment/do/delivery-optimization-endpoints"
+  },
+  {
+    "host": "sls.update.microsoft.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "微软系统更新服务使用校园出口。",
+    "source": "https://learn.microsoft.com/en-us/windows/privacy/windows-11-endpoints-non-enterprise-editions"
+  },
+  {
+    "host": "adl.windows.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "兼容性更新主机使用校园出口。",
+    "source": "https://learn.microsoft.com/en-us/windows/privacy/windows-11-endpoints-non-enterprise-editions"
+  },
+  {
+    "host": "definitionupdates.microsoft.com",
+    "route": "campus",
+    "dns": "campus",
+    "why": "安全定义更新主机使用校园出口。",
+    "source": "https://learn.microsoft.com/en-us/windows/privacy/windows-11-endpoints-non-enterprise-editions"
+  }
+]

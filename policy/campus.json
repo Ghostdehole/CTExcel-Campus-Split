@@ -1,0 +1,27 @@
+{
+  "source": "https://github.com/Ghostdehole/CTExcel-Campus-Split/tree/06c83befdac820c9789c061bdd5d443fb203613c",
+  "windows_downloads": {
+    "source": "https://learn.microsoft.com/en-us/windows/privacy/windows-11-endpoints-non-enterprise-editions",
+    "delivery_optimization": "https://learn.microsoft.com/en-us/windows/deployment/do/delivery-optimization-endpoints",
+    "domain_suffix": ["delivery.mp.microsoft.com", "do.dsp.mp.microsoft.com", "update.microsoft.com"],
+    "domain": ["adl.windows.com", "definitionupdates.microsoft.com"]
+  },
+  "internal": {
+    "domain": [
+      "oasisauth.h3c.com", "instant.arubanetworks.com", "setmeup.arubanetworks.com",
+      "tplogin.cn", "miwifi.com", "www.miwifi.com", "router.asus.com",
+      "asusrouter.com", "www.asusrouter.com", "routerlogin.com", "www.routerlogin.com"
+    ],
+    "domain_suffix": [
+      "localhost", "localdomain", "local", "lan", "internal", "home.arpa",
+      "ip6.arpa", "in-addr.arpa", "edu.cn", "tplinkwifi.net", "router.ctc",
+      "my.router", "tendawifi.com", "zte.home", "hiwifi.com"
+    ],
+    "domain_regex": ["^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"]
+  },
+  "notes": [
+    "Only local discovery, campus intranet, school zones and network login pages use the wired interface's DNS.",
+    "Public university domains outside edu.cn follow the upstream education policy.",
+    "Public GitHub and internal requests keep real address replies. Network binding remains local to the PC."
+  ]
+}

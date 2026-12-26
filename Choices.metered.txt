@@ -1,0 +1,18 @@
+# 漫游流量较少时，可在同目录另存为 Choices.txt。已有自选项请手动合并，避免同一 ID 重复。
+# Steam 大陆下载仍优先。全球下载尝试校园网，商店、社区和登录仍走热点。
+# 若校园网下载失败，不想占用热点可把下一行改为 PfSteamDownloadWorld=reject。
+ext:games-steam-download=campus
+ext:games-xbox-download-cn=campus
+ext:games-epic-download-cn=campus
+ext:games-ubisoft-download-cn=campus
+ext:games-battlenet-download-cn=campus
+
+# 仅针对已识别的国内存储、镜像和 Apple 中国下载节点，保持全球账户和其他业务的原出口。
+ext:cn-storage-mirrors=campus
+ext:bulk-storage-cn=campus
+ext:cn-apple-cdn=campus
+
+# 可识别的 PCDN 域名拒绝连接，Tracker 查询走校园网。对端连接不一定使用同一域名。
+extra:pcdn-cn=reject
+extra:pt-trackers=campus
+extra:public-trackers=campus

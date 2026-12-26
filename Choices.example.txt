@@ -1,0 +1,11 @@
+# 在生成器旁另存为 UTF-8 编码的 Choices.txt，去掉需要的行首 # 后再生成。
+# 每行只填一个 ID=出口。删除该行即可恢复上游默认值。顺序由程序决定。
+# 大下载前先检查连接，不能通过校园网访问的资源可维持默认或选择 reject。
+# PfSteamDownloadWorld=campus
+# PfAppleUpdate=campus
+# PfYoutube=hotspot
+# extra:pcdn-cn=reject
+# extra:pt-trackers=campus
+# ext:balanced-combined=reject
+# ext:phishing-active=reject
+# 有限期的扩展仅在生成时检查有效期。已导入的静态 YAML 需要手动更新、生成并重新导入。

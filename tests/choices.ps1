@@ -1,0 +1,286 @@
+﻿#requires -Version 5.1
+# Validate the exact local bundle without reading a cache or contacting a release server.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Root,
+    [Parameter(Mandatory)][string]$CorePath,
+    [string]$ScratchRoot = [IO.Path]::GetTempPath()
+)
+$ErrorActionPreference = 'Stop'
+$Root = (Resolve-Path -LiteralPath $Root).Path
+$CorePath = (Resolve-Path -LiteralPath $CorePath).Path
+. (Join-Path $PSScriptRoot '..\Snapshot.ps1')
+. (Join-Path $PSScriptRoot '..\Choices.ps1')
+
+# Import just the converter and synthetic fixtures. Neither script entry point may run here.
+foreach ($path in '..\Generate.ps1','profiles.ps1') {
+    $tokens = $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $path), [ref]$tokens, [ref]$errors)
+    if ($errors) { throw ($errors -join [Environment]::NewLine) }
+    foreach ($fn in $ast.EndBlock.Statements) {
+        if ($fn -is [Management.Automation.Language.FunctionDefinitionAst] -and
+            $fn.Name -in 'ConvertTo-PortableProfile','New-SplitAdapter','New-SplitFacts','Invoke-SplitCheck') {
+            . ([scriptblock]::Create($fn.Extent.Text))
+        }
+    }
+}
+
+function Assert-Choice([bool]$Ok, [string]$Reason) {
+    if (-not $Ok) { throw "$caseName - $Reason" }
+}
+
+function Get-ChoiceUtc($Value) {
+    if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
+    return [DateTimeOffset]::Parse([string]$Value, [Globalization.CultureInfo]::InvariantCulture).UtcDateTime
+}
+
+function Get-ChoiceHeader([string]$Text) {
+    $end = $Text.IndexOf("`nrule-providers:`n", [StringComparison]::Ordinal)
+    Assert-Choice ($end -gt 0) 'Missing provider boundary'
+    $head = $Text.Substring(0, $end + 1)
+    Assert-Choice ($head -notmatch '(?im)^(?:proxy-providers:|external-ui(?:-url)?:|geox-url:| +(?:url|path):| +-[^\r\n]*(?:GEOIP|GEOSITE|IP-ASN),)') 'External dependencies'
+    return $head
+}
+
+# Store offsets instead of copying every large payload. Read actual routes independently of selection.plan.
+function Get-ChoiceProviders([string]$Text, [int]$Offset) {
+    $map = @{}
+    $keys = [regex]::new('(?m)^  ([^ \r\n:]+):$').Matches($Text, $Offset)
+    $external = [regex]::new('(?i)(?:GEOIP|GEOSITE|IP-ASN),')
+    for ($i = 0; $i -lt $keys.Count; $i++) {
+        $key = $keys[$i].Groups[1].Value
+        $start = $keys[$i].Index
+        $end = if ($i + 1 -lt $keys.Count) { $keys[$i+1].Index } else { $Text.Length }
+        $size = $end - $start
+        $info = $Text.Substring($start, [Math]::Min(256, $size))
+        Assert-Choice (-not $map.ContainsKey($key) -and $info -cmatch '(?m)^    type: inline$') "Invalid provider $key"
+        if ($info -match '(?m)^    behavior: classical$') {
+            Assert-Choice (-not $external.IsMatch($Text.Substring($start,$size))) "External geodata $key"
+        }
+        $map[$key] = [pscustomobject]@{ Start=$start; Size=$size; IP=($info -match '(?m)^    behavior: ipcidr$') }
+    }
+    return $map
+}
+
+function Get-ChoiceRoutes([string]$Head) {
+    $rows = @{}
+    foreach ($row in [regex]::Matches($Head, '(?m)^  - RULE-SET,([^,\n]+),([^\n]+)$')) {
+        $key = $row.Groups[1].Value
+        $rows[$key] += $row.Groups[2].Value + '|'
+    }
+    return $rows
+}
+
+function Test-ChoicePayloads([string]$Text, [string]$Head, $Rows) {
+    $parts = Get-ChoiceProviders $Text $Head.Length
+    Assert-Choice ($parts.Count -eq $Rows.Count -and $parts.Count -lt $original.Count) 'Not exactly the enabled providers'
+    $ip = 0
+    foreach ($key in $Rows.Keys) {
+        $a = $original[$key]
+        $b = $parts[$key]
+        Assert-Choice ($a -and $b -and $a.Size -eq $b.Size -and
+            $template.Substring($a.Start,$a.Size).Equals($Text.Substring($b.Start,$b.Size), [StringComparison]::Ordinal)) "Changed or missing payload $key"
+        if ($b.IP) { $ip++ }
+    }
+    Assert-Choice ($ip -gt 0 -and $ip -lt $Rows.Count) 'Missing IP or domain rules'
+    Write-Host ("$caseName - {0} domain/classical, {1} IP, {2} omitted" -f ($parts.Count-$ip), $ip, ($original.Count-$parts.Count))
+}
+
+function Test-ChoiceCore([string]$Text, [switch]$Overrides) {
+    $facts = New-SplitFacts '6' '4'
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $profile = ConvertTo-PortableProfile $Text $facts
+    if ($Overrides) {
+        foreach ($id in 'geoip-jp','geoip-ad') {
+            $target = if ($id -eq 'geoip-jp') { 'CTExcel热点' } else { '校园网' }
+            $blocked = if ($id -eq 'geoip-jp') { 'IP-CIDR6,::/0' } else { 'IP-CIDR,0.0.0.0/0' }
+            foreach ($key in $options[$id].parts) {
+                $guard = "  - AND,((RULE-SET,$key,no-resolve),($blocked,no-resolve)),REJECT`n"
+                Assert-Choice ($profile.Contains($guard + "  - RULE-SET,$key,$target,no-resolve`n")) "Missing mixed-IP guard $key"
+                Assert-Choice ($profile.Contains("  - RULE-SET,$key,$target`n")) "Missing late lookup $key"
+            }
+        }
+        foreach ($key in $options['extra:cn-bgp-agreement'].parts) {
+            Assert-Choice ($profile.Contains("  - RULE-SET,$key,REJECT,no-resolve`n") -and
+                           $profile.Contains("  - RULE-SET,$key,校园网`n")) "Single-stack lookup $key"
+        }
+    }
+    [IO.File]::WriteAllText($fixture, $profile, [Text.UTF8Encoding]::new($false))
+    $profile = $null
+    $bytes = (Get-Item -LiteralPath $fixture).Length
+    $render = $watch.Elapsed.TotalSeconds
+    $watch.Restart()
+    Invoke-SplitCheck
+    Write-Host ("$caseName - {0:N0} bytes, render {1:F2}s, Mihomo -t {2:F2}s" -f $bytes,$render,$watch.Elapsed.TotalSeconds)
+}
+
+function Assert-ChoiceRejected([string]$Rules, [string]$Pattern) {
+    try { $null = Select-CTExcelProfile -Template $template -Selection $selection -Rules $Rules -Now $fresh -ActiveOnly }
+    catch {
+        if ($_.Exception.Message -notmatch $Pattern) { throw }
+        return
+    }
+    throw "Unexpectedly accepted $Rules"
+}
+
+function Get-ChoiceVariant([string]$Rules, [datetime]$Now, [int]$Warnings) {
+    $result = @(Select-CTExcelProfile -Template $template -Selection $selection -Rules $Rules -Now $Now -ActiveOnly 3>&1)
+    Assert-Choice ($result.Count -eq $Warnings + 1 -and $result[-1] -is [string]) 'Unexpected profile or warnings'
+    for ($i = 0; $i -lt $Warnings; $i++) {
+        $pattern = if ($Now -eq $fresh) { '有效期' } else { '已过期' }
+        Assert-Choice ($result[$i] -is [Management.Automation.WarningRecord] -and $result[$i].Message -match $pattern) 'Expiry warning'
+    }
+    return $result[-1]
+}
+
+function Test-ChoiceOverrides([string]$Text, [hashtable]$Changes) {
+    $head = Get-ChoiceHeader $Text
+    $rows = Get-ChoiceRoutes $head
+    Test-ChoicePayloads $Text $head $rows
+    $expected = $baseline.Clone()
+    foreach ($id in $Changes.Keys) {
+        $opt = $options[$id]
+        $target = $Changes[$id]
+        foreach ($key in $opt.parts) {
+            $index = $head.IndexOf("  - RULE-SET,$key,", [StringComparison]::Ordinal)
+            Assert-Choice ($index -gt 0) "Selected rule missing $key"
+            if ($opt.anchor) {
+                $anchor = $head.IndexOf("  - RULE-SET,$($opt.anchor),", [StringComparison]::Ordinal)
+                Assert-Choice ($index -lt $anchor) "Anchor position $key"
+            }
+            if ($original[$key].IP) {
+                $expected[$key] = "$target,no-resolve|"
+                if ($id -like 'geoip-*' -or $id -eq 'extra:cn-bgp-agreement' -or $baseline[$key] -like '*no-resolve|*|') {
+                    $expected[$key] += "$target|"
+                }
+                Assert-Choice (-not $head.Contains("'rule-set:$key'")) "IP rule used for DNS $key"
+            } else {
+                $expected[$key] = "$target|"
+                $server = if ($target -eq 'REJECT') { 'blocked' } elseif ($target -eq '校园网') { 'campus_public' } else { 'roaming' }
+                $mode = if ($target -eq 'REJECT' -or $id -eq 'PfGithub') { 'real-ip' } else { 'fake-ip' }
+                Assert-Choice ($head -cmatch "(?m)^    'rule-set:$key': [*&]$server$") "DNS policy $key"
+                Assert-Choice ($head.Contains("    - 'RULE-SET,$key,$mode'`n")) "DNS answer mode $key"
+            }
+        }
+    }
+    Assert-Choice ($rows.Count -eq $expected.Count) 'Unexpected provider activated'
+    foreach ($key in $expected.Keys) {
+        Assert-Choice ($rows[$key] -ceq $expected[$key]) "Unexpected routing $key"
+    }
+}
+
+$caseName = 'Local bundle'
+$data = Read-CTExcelSnapshotData (Read-CTExcelFile (Join-Path $Root 'data\sources.json') 4MB) (Read-CTExcelFile (Join-Path $Root 'data\rules.template') 256MB)
+$selection = $data.Metadata.selection
+$template = [Text.Encoding]::UTF8.GetString($data.TemplateBytes)
+$data = $null
+$options = @{}
+foreach ($opt in $selection.options) { $options.Add($opt.id, $opt) }
+foreach ($id in 'PfYoutube','PfGithub','geosite-google@cn','geoip-jp','geoip-ad','extra:cn-bgp-agreement','ext:balanced-combined','ext:phishing-active') {
+    Assert-Choice ($options.ContainsKey($id)) "Missing option $id"
+}
+$balanced = Get-ChoiceUtc $options['ext:balanced-combined'].expires
+$phishing = Get-ChoiceUtc $options['ext:phishing-active'].expires
+$fresh = ($balanced,$phishing | Sort-Object | Select-Object -First 1).AddSeconds(-1)
+# Some JSON parsers return a UTC DateTime, others return the original ISO string.
+# The first expiry must still be active one second before the cut-off and inactive at it.
+if ($phishing -le $balanced) {
+    $options['ext:phishing-active'].expires = $phishing
+    $options['ext:balanced-combined'].expires = $balanced.ToString('o')
+} else {
+    $options['ext:balanced-combined'].expires = $balanced
+    $options['ext:phishing-active'].expires = $phishing.ToString('o')
+}
+$header = Get-ChoiceHeader $template
+$baseline = Get-ChoiceRoutes $header
+$original = Get-ChoiceProviders $template $header.Length
+$caseName = 'Invalid choices'
+Assert-ChoiceRejected 'PfYoutube=campus,pfyoutube=hotspot' '重复'
+Assert-ChoiceRejected 'PfYoutube=campus # comment' '格式'
+Assert-ChoiceRejected 'PfYoutube=proxy' '格式'
+Assert-ChoiceRejected 'PfYoutube=campus,DOMAIN-SUFFIX,invalid.invalid,REJECT' '格式'
+Assert-ChoiceRejected 'campus-private-ip=reject' '不允许'
+Assert-ChoiceRejected 'unknown:missing=campus' '不允许'
+Assert-ChoiceRejected 'ext:phishing-active=campus' '不支持'
+Assert-ChoiceRejected 'PfSteamDownloadWorld=reject,ext:games-steam-download=campus' '同一服务'
+Assert-ChoiceRejected 'PfAppleUpdate=campus,ext:apple-update=hotspot' '同一服务'
+foreach ($pair in $selection.exclusive) {
+    Assert-ChoiceRejected ("{0}={1},{2}={3}" -f $pair[0],$options[$pair[0]].via[0],$pair[1],$options[$pair[1]].via[0]) '互斥'
+}
+Assert-Choice ($selection.exclusive.Count -gt 0) 'Missing conflict tests'
+
+$scratch = Join-Path $ScratchRoot ('choices-' + [guid]::NewGuid().ToString('N'))
+$scratch = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($scratch)
+$fixture = Join-Path $scratch 'fixture.yaml'
+[void][IO.Directory]::CreateDirectory($scratch)
+try {
+    $caseName = 'All providers'
+    $rebuilt = Select-CTExcelProfile -Template $template -Selection $selection -Rules '' -Rebuild
+    Assert-Choice ($template.Equals($rebuilt, [StringComparison]::Ordinal)) 'Default rebuild differs from the bundle'
+    $rebuilt = $null
+    [GC]::Collect()
+    Write-Host "$caseName - $($original.Count) providers, $($options.Count) options, $($selection.exclusive.Count) exclusions"
+    Test-ChoiceCore $template
+
+    $caseName = 'Active only'
+    $active = Get-ChoiceVariant '' $fresh 0
+    $activeHead = Get-ChoiceHeader $active
+    Assert-Choice ($header.Equals($activeHead, [StringComparison]::Ordinal)) 'Default DNS, fake IP, route order or target changed'
+    Test-ChoicePayloads $active $activeHead $baseline
+    Test-ChoiceCore $active
+
+    $caseName = 'Expired phishing feed'
+    $expired = Get-ChoiceVariant 'ext:phishing-active=reject' $phishing 1
+    Assert-Choice ($expired.Equals($active, [StringComparison]::Ordinal)) 'Expired feed remained active'
+    $expired = $active = $null
+
+    $caseName = 'Expired combined feed'
+    $fallback = Get-ChoiceVariant 'ext:balanced-combined=reject' $balanced 1
+    Test-ChoiceOverrides $fallback @{ 'ext:global-pro'='REJECT'; 'ext:cn-app-lite'='REJECT' }
+    $fallback = $null
+    [GC]::Collect()
+
+    $caseName = 'Metered hotspot'
+    $meteredRules = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\Choices.metered.txt'))
+    $metered = Get-ChoiceVariant $meteredRules $fresh 0
+    $meteredChanges = @{}
+    foreach ($row in ($meteredRules -split '[\r\n]')) {
+        if (-not $row -or $row.StartsWith('#')) { continue }
+        $key,$direction = $row -split '='
+        Assert-Choice ($direction -in 'campus','reject') 'A roaming-saving choice selected the hotspot'
+        $meteredChanges[$key] = if ($direction -eq 'campus') { '校园网' } else { 'REJECT' }
+    }
+    Test-ChoiceOverrides $metered $meteredChanges
+    $meteredHeader = Get-ChoiceHeader $metered
+    foreach ($section in '  - RULE-SET,', "    'rule-set:", "    - 'RULE-SET,") {
+        $last = -1
+        foreach ($name in 'pfsteamdownloadcn','ext-games-steam-download-001','pfsteamdownloadworld','pfsteamstore','pfsteamcommunity') {
+            $pos = $meteredHeader.IndexOf(($section + $name + $(if ($section.EndsWith(':')) { "'" } else { ',' })), [StringComparison]::Ordinal)
+            Assert-Choice ($pos -gt $last) "Steam download, account and community priority $name"
+            $last = $pos
+        }
+    }
+    Assert-Choice ($meteredHeader.Contains('  - RULE-SET,ext-games-steam-download-001,校园网')) 'Steam download priority'
+    Assert-Choice ($meteredHeader.Contains('  - RULE-SET,pfsteamstore,CTExcel热点')) 'Store route changed'
+    Assert-Choice ($meteredHeader.Contains('  - RULE-SET,pfsteamcommunity,CTExcel热点')) 'Community route changed'
+    Test-ChoiceCore $metered
+    $metered = $null
+    $caseName = 'Enabled overrides'
+    $rules = "  # Examples only, PfYoutube=reject, PfGithub=hotspot`r`nPfYoutube=campus,PfGithub=campus`n" +
+             "ext:balanced-combined=reject,ext:phishing-active=reject`n" +
+             "geosite-google@cn=campus, geoip-jp = hotspot,geoip-ad=campus,extra:cn-bgp-agreement=campus"
+    $selected = Get-ChoiceVariant $rules $fresh 2
+    Test-ChoiceOverrides $selected @{
+        'PfYoutube'='校园网'; 'PfGithub'='校园网'; 'geosite-google@cn'='校园网'; 'geoip-jp'='CTExcel热点'
+        'geoip-ad'='校园网'; 'extra:cn-bgp-agreement'='校园网'
+        'ext:balanced-combined'='REJECT'; 'ext:phishing-active'='REJECT'
+    }
+    Test-ChoiceCore $selected -Overrides
+} finally {
+    foreach ($name in 'fixture.yaml','cache.db') {
+        $file = Join-Path $scratch $name
+        if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) }
+    }
+    if ([IO.Directory]::GetFileSystemEntries($scratch).Length -eq 0) { [IO.Directory]::Delete($scratch) }
+}
+Write-Output "Offline choices passed (PowerShell $($PSVersionTable.PSVersion))."
