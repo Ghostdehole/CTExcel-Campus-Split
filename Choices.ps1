@@ -1,5 +1,22 @@
 ﻿# Offline generation. Read only validated IDs and fixed routing targets.
+function Write-CTExcelCoverageWarning($Option) {
+    if (-not $Option.covered_by) { return }
+    $first = @($Option.covered_by | Select-Object -First 3) -join '、'
+    Write-Warning ("{0} 已被更早命中的规则完全覆盖。单独选择此项不会改变已有分流。优先规则包括 {1}。" -f $Option.id,$first)
+}
+
+function Show-CTExcelRules {
+    [CmdletBinding()]
+    param([object[]]$Options, [string]$FindRule)
+    $found = @($Options | Where-Object {
+        ($_.id + ' ' + $_.title).IndexOf($FindRule,[StringComparison]::OrdinalIgnoreCase) -ge 0
+    })
+    $found | Select-Object id,title,current,@{n='via';e={$_.via -join ' / '}} | Format-Table -AutoSize -Wrap
+    foreach ($option in $found) { Write-CTExcelCoverageWarning $option }
+}
+
 function Select-CTExcelProfile {
+    [CmdletBinding()]
     param([string]$Template, $Selection, [string]$Rules, [switch]$ActiveOnly,
           [datetime]$Now = [DateTime]::UtcNow, [switch]$Rebuild)
 
@@ -38,6 +55,7 @@ function Select-CTExcelProfile {
     }
     foreach ($key in @($pick.Keys)) {
         $entry = $available[$key]
+        Write-CTExcelCoverageWarning $entry
         if (-not $entry.expires) { continue }
         $until = if ($entry.expires -is [datetime]) {
             [DateTimeOffset]::new($entry.expires)

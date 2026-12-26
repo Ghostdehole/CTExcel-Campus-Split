@@ -62,6 +62,7 @@ jobs:
           .\tests\generate.ps1 -Root build
           .\tests\profiles.ps1 -TemplatePath build\core.template -CorePath .tools\mihomo-compat.exe
           .\tests\profiles.ps1 -TemplatePath build\data\rules.template -CorePath .tools\mihomo-compat.exe -SmokeOnly
+          .\tests\choices.ps1 -Root build -CorePath .tools\mihomo-compat.exe
       - name: PowerShell 7 and Mihomo 1.19.36
         shell: pwsh
         run: |

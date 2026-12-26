@@ -176,6 +176,15 @@ class PublishTests(TestCase):
         self.assertEqual(self.releases[0]["assets"], [])
         self.assertTrue(self.releases[0]["draft"])
 
+    def test_incomplete_server_placeholder_never_replaced(self):
+        row = self.draft()
+        row["assets"].append({"name": "source.zip", "size": 0, "state": "starter"})
+        self.releases.append(row)
+        with self.assertRaisesRegex(ValueError, "partial upload of source.zip"):
+            pub.publish(self.folder)
+        self.assertEqual(self.writes, [])
+        self.https.assert_not_called()
+
     def test_unavailable_draft_stays_unpublished_after_bounded_retries(self):
         self.delayed[f"repos/{pub.REPO}/releases/7"] = [None]*10
         with self.assertRaisesRegex(ValueError, "Incomplete release draft"):

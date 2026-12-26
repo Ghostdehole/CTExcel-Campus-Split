@@ -132,6 +132,9 @@ def _missing(row, tag, revision, expected, *, draft, release_id=None):
     remaining = dict(expected)
     for asset in row["assets"]:
         name = asset["name"]
+        if draft and name in expected and asset["state"] == "starter" and asset["size"] == 0:
+            raise ValueError(f"GitHub left a partial upload of {name}. Draft preserved. "
+                             "Start a new run after verification, do not replace the asset.")
         _require(name in remaining and asset["state"] == "uploaded" and type(asset["size"]) is int
                  and remaining.pop(name) == (asset["size"], asset["digest"]), "Conflicting release asset")
     return remaining

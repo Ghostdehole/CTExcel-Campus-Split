@@ -481,9 +481,7 @@ try {
     . (Join-Path $PSScriptRoot 'Choices.ps1')
     if ($FindRule) {
         $data = Get-CTExcelSnapshot -Root $PSScriptRoot
-        $data.Metadata.selection.options | Where-Object {
-            ($_.id + ' ' + $_.title).IndexOf($FindRule,[StringComparison]::OrdinalIgnoreCase) -ge 0
-        } | Select-Object id,title,current,@{n='via';e={$_.via -join ' / '}} | Format-Table -AutoSize -Wrap
+        Show-CTExcelRules -Options $data.Metadata.selection.options -FindRule $FindRule
         return
     }
     if ($UpdateRules) {

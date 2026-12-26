@@ -12,10 +12,11 @@ PORTABLE = ("Generate.ps1", "Snapshot.ps1", "Choices.ps1", "Generate.cmd", "Gene
             "Check-Links.cmd", "Update-Rules.cmd", "Refresh-DNS.cmd", "README.md", "使用说明.txt",
             "THIRD_PARTY_NOTICES.md", "docs/双线排障.md", "Choices.example.txt", "Choices.metered.txt")
 POLICIES = ("campus.json", "resolvers.json", "families.json", "precedence.json")
-MODULES = ("__init__", "audit_bundle", "build", "bundle", "catalog", "check_addresses", "check_notices",
+MODULES = ("__init__", "audit_bundle", "build", "bundle", "catalog", "catalog_page", "check_addresses", "check_notices",
            "check_update", "choices",
            "extensions", "fetch_release", "geodata", "inline_geo", "install_tools", "mihomo_regex",
-           "project", "publish", "reachability", "release_rules", "render", "verify")
+           "precedence", "precedence_ip", "project", "publish", "reachability", "release_rules",
+           "render", "selection_order", "verify")
 SAMPLES = ("cases.json", "regional.json", "services.json")
 
 
@@ -44,7 +45,7 @@ def write_zip(path, records):
 
 
 def public_code():
-    paths = [*PORTABLE, *("tools/" + f + ".py" for f in MODULES), *("policy/" + f for f in POLICIES),
+    paths = [*PORTABLE, "tools/catalog.html.in", *("tools/" + f + ".py" for f in MODULES), *("policy/" + f for f in POLICIES),
              *("tests/" + f for f in SAMPLES)]
     # Only license files already identified by check_notices can be distributed.
     paths.extend("LICENSES/" + p.name for p in sorted((ROOT / "LICENSES").glob("*.txt")))

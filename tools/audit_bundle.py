@@ -7,6 +7,7 @@ import re
 from zipfile import ZipFile
 
 from .bundle import APP, dumps, public_code
+from .catalog_page import directory
 from .choices import as_csv
 from .publish import _local
 from .release_rules import digest, require
@@ -78,7 +79,8 @@ def audit(folder, run):
     expected.update({"source/guards/" + k: v for k, v in guards.items()})
     extra = {"source/decoded/" + k + ".json" for k in DECODED} | {
         "source/policy/" + k + ".json" for k in POLICY}
-    app_files = {"data/" + k for k in DATA.keys() | REPORTS | {"rules.template", "catalog.csv", "sources.json"}}
+    app_files = {"data/" + k for k in DATA.keys() | REPORTS | {
+        "rules.template", "catalog.csv", "catalog.html", "sources.json"}}
     with ZipFile(folder / APP) as app, ZipFile(folder / "source.zip") as source:
         _inventory(app, code.keys() | app_files)
         _inventory(source, code.keys() | expected.keys() | extra | {"source/upstream-meta.json"})
@@ -99,6 +101,10 @@ def audit(folder, run):
             else:
                 require(tag in value.decode("utf-8"), "Wrong release in coverage report")
         _providers(app, metadata)
+        inventory = json.loads(app.read("data/checks.json"))["availability"]
+        witnesses = json.loads(app.read("data/reachability.json"))["witnesses"]
+        require(app.read("data/catalog.html") == directory(metadata, inventory, witnesses, app.read("data/rules.template")),
+                "Offline catalog and published rules differ")
     print("Verified Windows package, sources and hashes", tag)
 
 

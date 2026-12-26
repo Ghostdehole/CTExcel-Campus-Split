@@ -159,3 +159,75 @@ def complete_core(raw, blobs, order, decoded):
                   platforms=len(labels), controls=len(controls), protected=len(LOCKED),
                   links=links, aliases=aliases, transports=ports, labels=labels, audit=audit)
     return groups, instructions, report
+
+
+def audit_availability(groups, options):
+    """Account for each inline provider without activating a reserve or changing a route."""
+    require(isinstance(groups, dict) and all(isinstance(k, str) and k and isinstance(v, dict)
+                                           for k, v in groups.items())
+            and isinstance(options, dict) and isinstance(options.get("plan"), list)
+            and isinstance(options.get("options"), list), "Malformed provider inventory")
+    active, selected = set(), set()
+    for row in options["plan"]:
+        require(isinstance(row, dict), "Invalid routing instruction")
+        if "provider" in row:
+            name = row["provider"]
+            require(isinstance(name, str) and name in groups, "Unknown active provider")
+            active.add(name)
+    for row in options["options"]:
+        parts = row.get("parts") if isinstance(row, dict) else None
+        require(isinstance(parts, list) and parts and all(isinstance(k, str) and k in groups for k in parts),
+                "Unknown or missing selectable provider")
+        selected.update(parts)
+    optional = selected - active
+    guards = {"ext-ad-guard-cn", "ext-ad-guard-world"} & groups.keys()
+    require(guards.isdisjoint(active | optional), "Advertising exceptions cannot be routed")
+
+    def payload(name, behavior):
+        group = groups[name]
+        require(group.get("behavior") == behavior and isinstance(group.get("payload"), list) and group["payload"]
+                and all(isinstance(v, str) and v for v in group["payload"]), "Invalid provider " + name)
+        return group["payload"]
+
+    for name in guards:
+        payload(name, "domain")
+    # Domain and regex sets stay independent. Only IP halves from the very same
+    # source may combine, including when the input contains just one IP family.
+    families = defaultdict(list)
+    for name in sorted(groups.keys() - active - optional - guards):
+        match = re.fullmatch(r"(reserve-geo-[0-9a-f]{64})(?:-(classical|v4|v6))?", name)
+        require(match, "Unaccounted inline provider " + name)
+        base, part = match.groups()
+        behavior = "ipcidr" if part in ("v4", "v6") else part or "domain"
+        entries = payload(name, behavior)
+        if behavior == "ipcidr":
+            require(all(ip_network(v).version == int(part[1]) for v in entries), "Wrong IP family " + name)
+        families[base, behavior].append(name)
+
+    # Index only the unmatched content. Compare the complete sorted multiset,
+    # including duplicates, and inspect each same-sized optional provider once.
+    pending = defaultdict(list)
+    for (_, behavior), names in families.items():
+        entries = tuple(sorted(v for name in names for v in groups[name]["payload"]))
+        pending[behavior, entries].extend(names)
+    sizes = {(behavior, len(entries)) for behavior, entries in pending}
+    equivalents = {}
+    for name in sorted(optional):
+        if not pending:
+            break
+        if re.fullmatch(r"geo-geoip-[a-z0-9_-]+-ipcidr", name):
+            behavior = "ipcidr"
+        elif re.fullmatch(r"geo-geosite-[a-z0-9_-]+", name):
+            behavior = groups[name].get("behavior")
+            require(behavior in ("domain", "classical"), "Invalid GeoSite provider " + name)
+        else:
+            continue
+        entries = groups[name].get("payload")
+        require(isinstance(entries, list), "Invalid provider " + name)
+        if (behavior, len(entries)) in sizes:
+            key = behavior, tuple(sorted(payload(name, behavior)))
+            for alias in pending.pop(key, ()):
+                equivalents[alias] = name
+    require(not pending, "No selectable equivalent for " + ", ".join(n for names in pending.values() for n in names))
+    return {"active": len(active), "optional": len(optional), "guards": sorted(guards),
+            "equivalents": equivalents}

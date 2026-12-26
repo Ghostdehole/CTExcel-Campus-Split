@@ -29,6 +29,9 @@ https://github.com/Ghostdehole/CTExcel-Campus-Split/releases/latest
 未知域名先用热点 DNS 解析，最终未匹配流量走热点。大下载前先核对当前连接。
 需要省流时，查看 Choices.metered.txt 并另存为 UTF-8 编码的 Choices.txt。
 已存在 Choices.txt 时请按需合并，避免同一 ID 重复。国际服匹配、国际下载和大陆 CDN 可能不同。
+双击正式包里的 data/catalog.html，可按名称、ID 或命中样本查全部内联规则集，
+按默认出口或省流预设筛选。页面区分默认引用、可选、等价映射和广告例外，
+列出 Choices.txt 可填的值，不联网也不写配置。更新缓存后用下方 -FindRule 查当前可选项。
 想自己选时可参考 Choices.example.txt，在同目录用一行一个 ID=出口 的格式填写 Choices.txt。
 .\Generate.cmd -FindRule "Steam"
 .\Generate.cmd -Rules "PfSteamDownloadWorld=campus,PfYoutube=hotspot"
@@ -39,7 +42,7 @@ Tracker 与 PCDN 域名规则不能识别所有对端和共享 CDN。节省流�
 普通生成不下载规则。需要新数据时，在合适的网络下运行 Update-Rules.cmd。
 工具只读取已验证压缩包里的规则数据并缓存到 .rules-cache，下载失败保留可用旧版。
 已导入的 YAML 不会自行变化，含时效防护的规则也只在生成时检查过期状态。
-若用了源码包，首次请运行 Update-Rules.cmd。更新脚本请另行解压新版，再带回自选项。
+若用了源码包，首次请运行 Update-Rules.cmd。更新离线网页或脚本请下载新正式包，解压后带回自选项。
 改名、换热点或网段、改变 IPv4/IPv6 可用性或 DNS 后请重新检查、生成、导入。
 断线或出口不符时先暂停大流量传输，切回原订阅及原有网络开关。无需修改路由器。
 更多例子见 README.md 和 docs/双线排障.md。来源和许可见 THIRD_PARTY_NOTICES.md。

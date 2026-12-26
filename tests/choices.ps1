@@ -86,8 +86,8 @@ function Test-ChoicePayloads([string]$Text, [string]$Head, $Rows) {
     Write-Host ("$caseName - {0} domain/classical, {1} IP, {2} omitted" -f ($parts.Count-$ip), $ip, ($original.Count-$parts.Count))
 }
 
-function Test-ChoiceCore([string]$Text, [switch]$Overrides) {
-    $facts = New-SplitFacts '6' '4'
+function Test-ChoiceCore([string]$Text, [switch]$Overrides, [switch]$DualStack) {
+    $facts = if ($DualStack) { New-SplitFacts } else { New-SplitFacts '6' '4' }
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $profile = ConvertTo-PortableProfile $Text $facts
     if ($Overrides) {
@@ -133,6 +133,49 @@ function Get-ChoiceVariant([string]$Rules, [datetime]$Now, [int]$Warnings) {
     return $result[-1]
 }
 
+function Assert-ChoiceOrder([string]$Head, [string[]]$Keys, [switch]$Addresses) {
+    $planes = if ($Addresses) { 'literal','lookup' } else { 'route','dns','filter' }
+    foreach ($plane in $planes) {
+        $previous = -1
+        foreach ($key in $Keys) {
+            $needle = switch ($plane) {
+                'dns'    { "    'rule-set:$key':" }
+                'filter' { "    - 'RULE-SET,$key," }
+                default  { "  - RULE-SET,$key," }
+            }
+            $first = $Head.IndexOf($needle, [StringComparison]::Ordinal)
+            $position = $first
+            if ($plane -eq 'lookup') {
+                $position = $Head.LastIndexOf($needle, [StringComparison]::Ordinal)
+                Assert-Choice ($position -gt $first) "Missing lookup rule $key"
+            }
+            Assert-Choice ($position -gt $previous) "Missing or misplaced $plane rule $key"
+            $previous = $position
+        }
+    }
+}
+
+function Test-ChoiceSearch {
+    $stun = $options['geosite-category-stun']
+    $ordinary = $options['geosite-youtube']
+    $many = $selection.options | Where-Object { $_.covered_by.Count -gt 3 } | Select-Object -First 1
+    Assert-Choice (($stun.covered_by -join ',') -ceq 'rtc-cn,rtc-world') 'STUN must retain both fixed routes'
+    Assert-Choice ($many -and -not $ordinary.covered_by) 'Expected covered and selectable options'
+    $examples = @($stun,$ordinary,$many)
+    foreach ($entry in $examples) {
+        $table = Show-CTExcelRules -Options $examples -FindRule $entry.id -WarningVariable notices -WarningAction SilentlyContinue |
+            Out-String -Width 240
+        Assert-Choice ($table.Contains($entry.id)) "Rule search omitted $($entry.id)"
+        if ($entry.covered_by) {
+            $first = @($entry.covered_by | Select-Object -First 3) -join '、'
+            Assert-Choice ($notices.Count -eq 1 -and $notices[0].Message.Contains($entry.id) -and
+                $notices[0].Message.EndsWith("优先规则包括 $first。")) "Coverage warning for $($entry.id)"
+        } else {
+            Assert-Choice ($notices.Count -eq 0) "Unexpected warning for $($entry.id)"
+        }
+    }
+}
+
 function Test-ChoiceOverrides([string]$Text, [hashtable]$Changes) {
     $head = Get-ChoiceHeader $Text
     $rows = Get-ChoiceRoutes $head
@@ -169,6 +212,33 @@ function Test-ChoiceOverrides([string]$Text, [hashtable]$Changes) {
     }
 }
 
+function Test-ChoicePriority {
+    Test-ChoiceSearch
+    # Inspect the generated rules separately from the metadata used to choose their insertion points.
+    $rules = 'geosite-youtube=campus,geoip-telegram=campus,geosite-category-stun=reject'
+    $profile = Select-CTExcelProfile -Template $template -Selection $selection -Rules $rules -ActiveOnly -Now $fresh `
+        -WarningVariable notices -WarningAction SilentlyContinue
+    Assert-Choice ($notices.Count -eq 1 -and $notices[0].Message -match 'geosite-category-stun.*完全覆盖.*rtc-cn、rtc-world') 'STUN warning'
+    $changes = @{ 'geosite-youtube'='校园网'; 'geoip-telegram'='校园网'; 'geosite-category-stun'='REJECT' }
+    Test-ChoiceOverrides $profile $changes
+    $head = Get-ChoiceHeader $profile
+    foreach ($key in $options['geosite-youtube'].parts) {
+        Assert-ChoiceOrder $head @('pfwechat','local-net','pfeducationbistu','pftaboola','ads-cn-extra','pfadssafe',$key,'pfyoutube')
+    }
+    foreach ($key in $options['geosite-category-stun'].parts) {
+        Assert-ChoiceOrder $head @('rtc-cn','rtc-world',$key)
+    }
+    foreach ($key in $options['geoip-telegram'].parts) {
+        Assert-ChoiceOrder $head @('campus-private-ip','pfwechat-v4','pfeducationbistu-v4',$key,'pftelegram-v4','pftelegram-v6') -Addresses
+        Assert-Choice ($head.IndexOf("  - RULE-SET,$key,") -gt $head.IndexOf('  - RULE-SET,pfadssafe,REJECT')) 'GeoIP before ad protection'
+    }
+    # Removing only the inserted names must recover every original DNS, filter and route line, in order.
+    $parts = ($changes.Keys | ForEach-Object { $options[$_].parts } | ForEach-Object { [regex]::Escape($_) }) -join '|'
+    $rest = [regex]::Replace($head, "(?m)^(?:  - RULE-SET,|    - 'RULE-SET,|    'rule-set:)(?:$parts)[,'][^\n]*\n", '')
+    Assert-Choice ($header.Equals($rest,[StringComparison]::Ordinal)) 'Priority override changed existing rules'
+    Test-ChoiceCore $profile -DualStack
+}
+
 $caseName = 'Local bundle'
 $data = Read-CTExcelSnapshotData (Read-CTExcelFile (Join-Path $Root 'data\sources.json') 4MB) (Read-CTExcelFile (Join-Path $Root 'data\rules.template') 256MB)
 $selection = $data.Metadata.selection
@@ -178,6 +248,9 @@ $options = @{}
 foreach ($opt in $selection.options) { $options.Add($opt.id, $opt) }
 foreach ($id in 'PfYoutube','PfGithub','geosite-google@cn','geoip-jp','geoip-ad','extra:cn-bgp-agreement','ext:balanced-combined','ext:phishing-active') {
     Assert-Choice ($options.ContainsKey($id)) "Missing option $id"
+}
+foreach ($id in 'geosite-youtube','geoip-telegram','geosite-category-stun') {
+    Assert-Choice ($options.ContainsKey($id)) "Missing priority option $id"
 }
 $balanced = Get-ChoiceUtc $options['ext:balanced-combined'].expires
 $phishing = Get-ChoiceUtc $options['ext:phishing-active'].expires
@@ -204,6 +277,7 @@ Assert-ChoiceRejected 'unknown:missing=campus' '不允许'
 Assert-ChoiceRejected 'ext:phishing-active=campus' '不支持'
 Assert-ChoiceRejected 'PfSteamDownloadWorld=reject,ext:games-steam-download=campus' '同一服务'
 Assert-ChoiceRejected 'PfAppleUpdate=campus,ext:apple-update=hotspot' '同一服务'
+Assert-ChoiceRejected 'geosite-youtube=campus,PfYoutube=hotspot' '同一服务'
 foreach ($pair in $selection.exclusive) {
     Assert-ChoiceRejected ("{0}={1},{2}={3}" -f $pair[0],$options[$pair[0]].via[0],$pair[1],$options[$pair[1]].via[0]) '互斥'
 }
@@ -252,19 +326,15 @@ try {
     }
     Test-ChoiceOverrides $metered $meteredChanges
     $meteredHeader = Get-ChoiceHeader $metered
-    foreach ($section in '  - RULE-SET,', "    'rule-set:", "    - 'RULE-SET,") {
-        $last = -1
-        foreach ($name in 'pfsteamdownloadcn','ext-games-steam-download-001','pfsteamdownloadworld','pfsteamstore','pfsteamcommunity') {
-            $pos = $meteredHeader.IndexOf(($section + $name + $(if ($section.EndsWith(':')) { "'" } else { ',' })), [StringComparison]::Ordinal)
-            Assert-Choice ($pos -gt $last) "Steam download, account and community priority $name"
-            $last = $pos
-        }
-    }
+    Assert-ChoiceOrder $meteredHeader @('pfsteamdownloadcn','ext-games-steam-download-001','pfsteamdownloadworld','pfsteamstore','pfsteamcommunity')
     Assert-Choice ($meteredHeader.Contains('  - RULE-SET,ext-games-steam-download-001,校园网')) 'Steam download priority'
     Assert-Choice ($meteredHeader.Contains('  - RULE-SET,pfsteamstore,CTExcel热点')) 'Store route changed'
     Assert-Choice ($meteredHeader.Contains('  - RULE-SET,pfsteamcommunity,CTExcel热点')) 'Community route changed'
     Test-ChoiceCore $metered
     $metered = $null
+    $caseName = 'GeoSite and GeoIP priority'
+    Test-ChoicePriority
+
     $caseName = 'Enabled overrides'
     $rules = "  # Examples only, PfYoutube=reject, PfGithub=hotspot`r`nPfYoutube=campus,PfGithub=campus`n" +
              "ext:balanced-combined=reject,ext:phishing-active=reject`n" +

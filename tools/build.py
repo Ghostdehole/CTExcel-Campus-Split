@@ -8,7 +8,8 @@ import tempfile
 
 from . import extensions, geodata, inline_geo
 from .bundle import APP, bundle, dumps
-from .catalog import complete_core
+from .catalog import audit_availability, complete_core
+from .catalog_page import directory
 from .check_addresses import check_addresses
 from .check_notices import check_notices
 from .choices import as_csv, choices, protect_exceptions
@@ -18,11 +19,14 @@ from .publish import INPUTS
 from .reachability import reachability
 from .release_rules import decode, digest, read_order, read_pinned, require, unpack
 from .render import render
+from .selection_order import align_options
 from .verify import verify
 
 
 def coverage(meta, report):
     counts, stats = meta["counts"], report["regression"]
+    inventory = report["availability"]
+    priority = report["choice_priority"]
     return f"""# 双线分流覆盖报告
 
 上游 [{meta['upstream']['tag']}](https://github.com/Ghostdehole/routing-rules/releases/tag/{meta['upstream']['tag']}) · {meta['release']}
@@ -37,9 +41,16 @@ def coverage(meta, report):
 | 可选扩展 | {counts['extension_groups']:,} |
 | 完整 YAML 的内联规则集 | {counts['providers']:,} |
 | 默认引用的规则集 | {counts['active_providers']:,} |
+| 另可按需选择 | {inventory['optional']:,} |
+| 已逐条核对的等价分组 | {len(inventory['equivalents']):,} |
+| 构建时使用的广告例外组 | {len(inventory['guards']):,} |
 | 全量匹配条件 | {counts['matchers']:,} |
 | 默认引用的匹配条件 | {counts['active_matchers']:,} |
 | 路由 / DNS 策略 | {stats['rules']:,} / {stats['dns_rules']:,} |
+
+打开同目录的 [双线规则目录](catalog.html) 可按默认出口、分类和省流预设查找。完整目录由默认引用、按需选择、等价分组和广告例外四部分组成。等价分组复用已有 Geo 选项，广告例外只用于校正有关拦截表。
+
+按默认顺序单独插入时，可证明有 {priority['before']:,} 项会被前置规则完全覆盖。已为其中 {len(priority['moved']):,} 项调整显式选择时的插入位置，保留更早的具体服务和保护规则。另有 {len(priority['covered']):,} 项仍由前置规则接管，详见目录提示与 checks.json。未调整默认出口。这项检查只报告能证明的完全覆盖，不推断不同正则之间的包含关系。
 
 规则集有父子层级，多个服务也可能共享域名或网段。匹配条件按各组实际载荷计数，不代表互不重复的网站数量。地址和域名分开处理，协议端口条件独立于规则集。未开启的规则不会抢先决定出口。
 
@@ -100,6 +111,8 @@ def assemble(raw, meta, detail, core, run, work, out, cache=None):
     groups.update(ext)
     options = choices(mapping, groups, geo_labels, ext_labels, ext_index, ext_report["groups"])
     options["plan"] = instructions
+    report["availability"] = audit_availability(groups, options)
+    report["choice_priority"] = align_options(groups, options)
     print("Verifying domain, network and DNS priority", len(groups), flush=True)
     template = render(tag, groups, instructions)
     require(template.startswith(core_text), "The optional catalog changed active behavior")
@@ -120,7 +133,8 @@ def assemble(raw, meta, detail, core, run, work, out, cache=None):
                "counts": counts, "selection": options}
     summary = coverage(sources, report)
     docs = {"coverage.md": summary.encode(), "checks.json": dumps(report),
-            "reachability.json": dumps(reach), "bindings.json": dumps(mapping)}
+            "reachability.json": dumps(reach), "bindings.json": dumps(mapping),
+            "catalog.html": directory(sources, report["availability"], reach["witnesses"], body)}
     # Preserve human-editable material even if an upstream release is later retired.
     material = {"decoded/core.json": dumps(dict(sorted(decoded.items()))),
                 "decoded/geodata.json": dumps(geo), "decoded/extensions.json": dumps(ext),

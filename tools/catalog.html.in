@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-__DIGEST__'; base-uri 'none'; form-action 'none'">
+<title>双线规则目录 · CTExcel Campus Split</title>
+<style>
+:root{color-scheme:light dark;--paper:light-dark(#f5f7fa,#14191f);--ink:light-dark(#17293a,#edf3fb);
+  --sheet:light-dark(#fff,#1d242d);--muted:light-dark(#54677a,#b1bfd0);--line:light-dark(#dce3ea,#364251);
+  --campus:light-dark(#00745a,#61dfc2);--phone:light-dark(#3057ba,#a1baff);--block:light-dark(#ae4130,#ffab94)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 system-ui,"Microsoft Yahei",sans-serif}
+main{max-width:1180px;padding:clamp(12px,4vw,44px) 18px;margin:auto}
+header,.tools,footer,.line,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.line,footer{justify-content:space-between}
+header{gap:4px;border-bottom:1px solid var(--line);padding-bottom:12px}
+.brand{font-weight:650;display:flex;gap:9px;align-items:center;letter-spacing:.02em}
+.mark{display:grid;gap:4px;transform:skewX(-25deg)}
+.mark i{height:5px;width:23px;background:var(--campus);border-radius:2px}
+.mark i+i{background:var(--phone);margin-left:6px}
+small,code,.sub,.muted{color:var(--muted);font-size:13px}
+code{font-family:Consolas,monospace;overflow-wrap:anywhere}
+h1{font-size:clamp(24px,3.1vw,34px);line-height:1.24;letter-spacing:-.02em;margin:26px 0 9px}
+p{margin:0 0 12px}
+nav{margin:23px 0 12px;gap:7px}
+button,input,select{font:inherit;background:var(--sheet);color:inherit;min-height:42px;padding:8px 13px;
+  border:1px solid var(--line);border-radius:8px;max-width:100%}
+button:enabled,summary,select{cursor:pointer}
+button:hover:enabled,summary:hover{border-color:var(--phone);color:var(--phone)}
+button:disabled{opacity:.5}
+nav button{font-variant-numeric:tabular-nums}
+nav button[aria-pressed="true"]{background:var(--ink);color:var(--sheet);border-color:var(--ink);font-weight:600}
+nav button[aria-pressed="true"]:hover{color:var(--sheet)}
+.tools{gap:9px}
+input[type=search]{flex:1 1 350px;min-width:0}
+label{display:flex;align-items:center;gap:6px;min-height:44px}
+input[type=checkbox]{width:17px;min-height:17px;height:17px;margin:0;accent-color:var(--campus)}
+.line,footer{padding:14px 1px}
+#hits{font-weight:600;font-variant-numeric:tabular-nums}
+#cost{padding:10px 14px;border-left:3px solid var(--campus);background:var(--sheet);margin-top:12px}
+.sheet{background:var(--sheet);border-radius:12px;border:1px solid var(--line);overflow:hidden}
+.row{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(7.5rem,.7fr) minmax(5rem,.46fr) minmax(0,1fr);
+  gap:16px;align-items:center;overflow-wrap:anywhere;padding:13px 17px}
+.heading{font-size:13px;color:var(--muted);font-weight:550;padding-block:10px}
+.heading,.cell[open]{background:color-mix(in srgb,var(--paper) 63%,var(--sheet))}
+.cell{border-top:1px solid var(--line)}
+summary{list-style:none}
+summary::-webkit-details-marker{display:none}
+.primary{padding-left:19px;position:relative}
+.primary:before{content:"›";position:absolute;left:0;top:-4px;color:var(--muted);font-size:21px}
+[open] .primary:before{transform:rotate(90deg)}
+strong{font-weight:600}
+.sub{display:block;margin-top:3px;overflow-wrap:anywhere}
+.campus{color:var(--campus)}.phone{color:var(--phone)}.block{color:var(--block)}
+.route{font-weight:600}
+.num{font-variant-numeric:tabular-nums;text-align:right;padding-right:10px}
+.example{font:13px/1.45 Consolas,monospace}
+.extra{padding:0 18px 12px 36px;overflow-wrap:anywhere;font-size:14px}
+.extra p{margin:4px 0}
+.extra code{display:inline-block;font-size:14px;margin:2px 6px 2px 0;color:inherit;padding:2px 7px;
+  border:1px solid var(--line);border-radius:5px;background:var(--sheet);user-select:all}
+.empty{padding:22px}
+.pager{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.tip{margin-top:15px;font-size:14px;color:var(--muted);max-width:80ch}
+@media(max-width:730px){
+  .heading{display:none}
+  .row{grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:12px}
+  .cell:first-child{border-top:0}
+  .row .route{text-align:right}
+  .example{grid-row:2;grid-column:1;padding-left:19px}
+  .num{padding:0;color:var(--muted);font-size:13px}
+  .num:after{content:" 条"}
+  .extra{padding-left:31px}
+  nav button,button,select{font-size:14px;padding:7px 10px;min-height:44px}
+  input[type=search]{font-size:16px}
+  main{padding-inline:12px}
+  footer{justify-content:flex-start}
+}
+</style>
+</head>
+<body>
+<main>
+  <header><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i></span>CTExcel Campus Split</div>
+    <code id="edition"></code></header>
+  <h1>双线规则目录</h1>
+  <p>查看哪些请求走校园网，哪些可能消耗热点流量。展开一行可查看对应的 <code>Choices.txt</code> 写法。</p>
+  <nav id="scope" aria-label="规则归属"></nav>
+  <div class="tools">
+    <input type="search" id="query" aria-label="搜索规则" placeholder="搜索服务、规则 ID 或命中样本，如 Steam">
+    <select id="route" aria-label="默认出口"><option value="">全部默认出口</option>
+      <option value="校园网">校园网</option><option value="校园网内网">校园网内网</option>
+      <option value="CTExcel热点">CTExcel 热点</option><option value="REJECT">拦截</option>
+      <option value="covered">受前置规则限制</option></select>
+    <label><input type="checkbox" id="preset">只看省流预设</label>
+    <button type="button" id="reset">重置</button>
+  </div>
+  <div id="cost" hidden>这里只列出 <code>Choices.metered.txt</code> 指定的选项。启用后，已知 Steam 全球下载改用校园网，登录、商店与社区仍走热点。Xbox 国际下载和未识别的大文件仍可能走热点。</div>
+  <div class="line"><span id="hits" aria-live="polite"></span><small>按规则集计数，跨组的条件可能重复。</small></div>
+  <div class="sheet">
+    <div class="row heading"><span>服务与规则</span><span>默认出口</span><span class="num">条件数</span><span>首条命中样本</span></div>
+    <div id="body"></div>
+    <noscript>请打开同目录 catalog.csv 查看可选项。</noscript>
+  </div>
+  <footer><span class="sub" id="range"></span>
+    <div class="pager"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div>
+  </footer>
+  <p class="tip">此页只展示随包数据，不读取你的设置。样本来自离线回放，实际出站取决于首条匹配。未知域名先用热点 DNS，随后按地址判断，最终兜底走热点。更新缓存后可用 <code>Generate.cmd -FindRule Steam</code> 查询新版本。</p>
+</main>
+<script id="data" type="application/json">__PAYLOAD__</script>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const data=JSON.parse(byId('data').textContent);
+const fmt=n=>n.toLocaleString('en-US');
+const labels={campus:'校园网',hotspot:'CTExcel 热点',reject:'拦截'};
+const kinds={domain:'域名',ipcidr:'IP 范围',classical:'组合规则'};
+const buckets={all:'全部',on:'默认引用',off:'可选',alias:'等价分组',guard:'广告例外'};
+const names={'校园网':'校园网','校园网内网':'校园网内网','CTExcel热点':'CTExcel 热点',REJECT:'拦截'};
+const nodes=data.rows.map(([name,title,id,kind,count,via,role,choices,example,preset,expires,alias,covered,witness])=>
+  ({name,title,id,kind,count,via,role,choices,example,preset,expires,alias,covered,witness,
+    search:[name,title,id,example,alias,kinds[kind],witness].join(' ').toLowerCase()}));
+const q=byId('query'),route=byId('route'),metered=byId('preset'),body=byId('body');
+let scope='all',page=0;
+const size=30;
+function el(tag,text,cls){
+  const n=document.createElement(tag);
+  if(text)n.textContent=text;
+  if(cls)n.className=cls;
+  return n;
+}
+byId('edition').textContent=data.release;
+for(const [id,title] of Object.entries(buckets)){
+  const count=nodes.filter(n=>id==='all'||n.role===id).length;
+  const b=el('button',title+' '+fmt(count));
+  b.dataset.scope=id;
+  b.addEventListener('click',()=>{scope=id;route.value='';metered.checked=false;refresh()});
+  byId('scope').append(b);
+}
+function info(item){
+  const section=el('div','','extra');
+  const add=t=>section.append(el('p',t));
+  add('内联组名　'+item.name+'　·　'+kinds[item.kind]);
+  if(item.role==='guard')add('构建时从适用的广告表中排除已核实主机。不会强制直连，也不会绕过独立威胁拦截。');
+  if(item.role==='alias')add('内容已核对。相同来源的 IP 分片合并核对，通过 '+item.alias+' 对应的选项设置。');
+  if(!item.id&&item.role==='on')add('由双线基础策略处理，未提供独立选项。');
+  if(item.covered.length){
+    section.append(el('p','单选不会改变默认出口。优先匹配的规则包括 '+item.covered.join('、')+'。','block'));
+  }else if(item.id){
+    if(item.witness)add('样本按单独启用此选项回放，现有的校内、微信和更早的规则仍优先。');
+    add('按需选一行写入 Choices.txt。同一 ID 只写一次，重新生成并导入后生效。');
+    for(const value of item.choices){
+      const line=el('p');
+      line.append(el('code',item.id+'='+value),el('span',labels[value]+(value===item.preset?' · 省流预设':'')));
+      section.append(line);
+    }
+    for(const [pairs,title] of [[data.pairs,'同一服务，请与以下选项保持同一出口'],[data.exclusive,'与以下选项互斥']]){
+      const other=pairs.filter(v=>v.includes(item.id)).flat().filter(v=>v!==item.id);
+      if(other.length)add(title+'　'+other.join('、'));
+    }
+    if(item.expires)add('时效截止　'+item.expires+'，生成时会检查。已经导入的静态配置不会自动变化。');
+  }
+  return section;
+}
+function cell(n){
+  const d=el('details','','cell'),s=el('summary','','row'),tag=el('span','','primary');
+  tag.append(el('strong',n.title),el('span',n.id||n.name,'sub'));
+  const color=n.via==='REJECT'?'block':n.via==='CTExcel热点'?'phone':n.via?'campus':'muted';
+  const out=el('span',names[n.via]||(n.role==='off'?'未启用':buckets[n.role]),'route '+color);
+  if(n.preset)out.append(el('span','预设选'+labels[n.preset],'sub'));
+  if(n.covered.length)out.append(el('span','前置规则已覆盖','sub block'));
+  const sample=el('span',n.example||n.witness||'—','example');
+  if(n.witness)sample.append(el('span','单选时','sub'));
+  s.append(tag,out,el('span',fmt(n.count),'num'),sample);
+  d.append(s);
+  d.addEventListener('toggle',()=>{if(d.open&&d.childElementCount===1)d.append(info(n))});
+  return d;
+}
+function show(){
+  const terms=q.value.toLowerCase().trim().split(/\s+/);
+  const rows=nodes.filter(n=>(scope==='all'||n.role===scope)&&(!route.value||
+    (route.value==='covered'?n.covered.length:n.via===route.value))
+    &&(!metered.checked||n.preset)&&terms.every(t=>n.search.includes(t)));
+  for(const b of byId('scope').children)b.setAttribute('aria-pressed',String(b.dataset.scope===scope));
+  byId('cost').hidden=!metered.checked;
+  byId('hits').textContent=fmt(rows.length)+' 组 · '+fmt(rows.reduce((t,r)=>t+r.count,0))+' 条匹配条件';
+  const first=page*size,last=Math.min(first+size,rows.length);
+  body.replaceChildren(...rows.slice(first,last).map(cell));
+  if(!rows.length)body.append(el('div','没有符合条件的分组。可尝试缩短关键词或重置筛选。','empty'));
+  byId('range').textContent=rows.length?'显示第 '+fmt(first+1)+' – '+fmt(last)+' 组':'';
+  byId('page').textContent=rows.length?(page+1)+' / '+Math.ceil(rows.length):'0 / 0';
+  byId('prev').disabled=page===0;
+  byId('next').disabled=last===rows.length;
+}
+function refresh(){page=0;show()}
+q.addEventListener('input',refresh);
+route.addEventListener('change',()=>{scope='all';metered.checked=false;refresh()});
+metered.addEventListener('change',()=>{scope='all';route.value='';refresh()});
+byId('reset').addEventListener('click',()=>{scope='all';q.value=route.value='';metered.checked=false;refresh();q.focus()});
+for(const [id,delta] of [['prev',-1],['next',1]])byId(id).addEventListener('click',()=>{
+  page+=delta;show();byId('scope').scrollIntoView({block:'start'});
+});
+show();
+</script>
+</body>
+</html>
