@@ -6,11 +6,15 @@ from pathlib import Path
 import re
 from zipfile import ZipFile
 
+from .build import coverage, stats_for
 from .bundle import APP, dumps, public_code
+from .catalog import complete_core
 from .catalog_page import directory
 from .choices import TIMED, as_csv, validity_fields
+from .fetch_release import _json
 from .publish import _local
-from .release_rules import digest, require
+from .release_rules import digest, read_order, require, unpack
+from .render import render
 
 DATA = {"manifest.json": "manifest.json", "core-NOTICES.txt": "NOTICES.txt",
         "NOTICES.txt": "feed-NOTICES.txt", "extensions-NOTICES.txt": "extensions-NOTICES.txt",
@@ -81,6 +85,87 @@ def _windows(selection, index):
     require(len(rows) == len(actual) and actual == expected, "Changed protection windows or fallback")
 
 
+def _policies(source, tag, index):
+    """Check the editable copies against the same bounded, content-addressed router snapshot."""
+    manifest = _json(source.read("source/upstream/router-manifest.json"))
+    native = manifest["native"]
+    detail = dict(manifest["router"], _selectors=native["selectors"],
+                  _selectors_sha256=native["selectors_sha256"],
+                  _policy_sha256=index["core"]["policy_sha256"])
+    blobs = unpack(source.read("source/upstream/router.tar.gz"), tag, detail)
+    policies = {k for k in blobs if k.endswith(".json")}
+    require(policies == {k + ".json" for k in POLICY}, "Unexpected router policy inventory")
+    for name in policies:
+        require(source.read("source/policy/" + name) == blobs[name],
+                "Archived policy differs from router snapshot: " + name)
+    return blobs, native["srs"]
+
+
+def _decoded_core(source, blobs):
+    """A single binary is decoded once, including aliases that reuse another provider."""
+    decoded = _json(source.read("source/decoded/core.json"))
+    require(decoded.keys() == {k for k in blobs if k.endswith(".srs")}, "Decoded core inventory differs")
+    seen = {}
+    for path, rules in decoded.items():
+        require(isinstance(rules, list) and rules and seen.setdefault(blobs[path], rules) == rules,
+                "Invalid or inconsistent decoded core: " + path)
+    return decoded
+
+
+def _restore_template(source, metadata, groups, plan, regression):
+    """Replay the builder's order; archived extensions already contain exact-host exceptions."""
+    selection = metadata["selection"]
+    require(dumps(selection["plan"]) == dumps(plan), "Archived core and selection plan differ")
+    for section, prefix in (("geodata", "geo-"), ("extensions", "ext-")):
+        extra = _json(source.read("source/decoded/" + section + ".json"))
+        require(extra and not groups.keys() & extra.keys(), "Overlapping or empty " + section)
+        for name, group in extra.items():
+            require(name.startswith(prefix) and isinstance(group, dict)
+                    and group.keys() == {"behavior", "payload"}
+                    and group["behavior"] in ("domain", "classical", "ipcidr")
+                    and isinstance(group["payload"], list) and group["payload"]
+                    and all(isinstance(v, str) and v for v in group["payload"]),
+                    "Invalid decoded provider: " + name)
+        groups.update(extra)
+    addresses = [k for k, g in groups.items() if g["behavior"] == "ipcidr"]
+    require(selection["ip"] == addresses, "Changed address provider order")
+    active = [row["provider"] for row in plan if "provider" in row]
+    dns = sum(groups[k]["behavior"] != "ipcidr" for k in active)
+    ports = sum(len(row.get("ports", [])) for row in plan)
+    late = sum(row["lookup"] for row in plan if "provider" in row
+               and groups[row["provider"]]["behavior"] == "ipcidr")
+    totals = dict(providers=len(groups), active_providers=len(active),
+                  matchers=sum(len(g["payload"]) for g in groups.values()),
+                  active_matchers=sum(len(groups[k]["payload"]) for k in active),
+                  rules=len(active) + ports + late + 1, dns_rules=dns, fake_rules=dns + 1)
+    require(all(type(regression.get(k)) is int and regression[k] == v for k, v in totals.items()),
+            "Decoded rule counts differ from checks.json")
+    body = render(metadata["upstream"]["tag"], groups, plan).encode("utf-8")
+    require(metadata["template"] == {"bytes": len(body), "sha256": digest(body)},
+            "Decoded material does not reproduce the inline template")
+    return totals
+
+
+def _material(app, source, metadata, checks, index):
+    """Verify the archived projection without launching a compiler or reading an external cache."""
+    blobs, labels = _policies(source, metadata["upstream"]["tag"], index)
+    raw = {name: source.read("source/upstream/" + name) for name in ("policy.json", "catalog.json")}
+    decoded = _decoded_core(source, blobs)
+    groups, plan, mapping = complete_core(raw, blobs, read_order(blobs), decoded)
+    del decoded, blobs
+    require(app.read("data/bindings.json") == dumps(mapping), "Decoded core and bindings differ")
+    totals = _restore_template(source, metadata, groups, plan, checks["regression"])
+    geo = {k.rsplit("-", 1)[0] for k in groups if k.startswith("geo-")}
+    require(len(geo) == labels, "Decoded geographic labels differ from upstream")
+    counts = stats_for(groups, plan, mapping, geo, index["groups"], totals)
+    require(counts == metadata["counts"], "Decoded inventory and published counts differ")
+
+
+def _coverage(app, metadata, checks):
+    require(app.read("data/coverage.md") == coverage(metadata, checks).encode("utf-8"),
+            "Coverage report differs from published metadata and checks")
+
+
 def audit(folder, run):
     tag, pin, _ = _local(folder, str(run))
     metadata = json.loads((folder / "sources.json").read_bytes())
@@ -104,18 +189,14 @@ def audit(folder, run):
             require(_hash(source, name) == sha, "Archived input changed: " + name)
         for name, key in DATA.items():
             require(_hash(app, "data/" + name) == pin["sha256"][key], "Unverified notice or source: " + name)
-        for name in extra:
-            _hash(source, name)  # stream through CRC even for large editable groups
-        for doc in REPORTS:
-            value = app.read("data/" + doc)
-            if doc.endswith(".json"):
-                require(isinstance(json.loads(value), dict), "Invalid report " + doc)
-            else:
-                require(tag in value.decode("utf-8"), "Wrong release in coverage report")
         _providers(app, metadata)
-        _windows(metadata["selection"], json.loads(source.read("source/upstream/extensions-index.json")))
-        inventory = json.loads(app.read("data/checks.json"))["availability"]
-        witnesses = json.loads(app.read("data/reachability.json"))["witnesses"]
+        index = _json(source.read("source/upstream/extensions-index.json"))
+        _windows(metadata["selection"], index)
+        checks = _json(app.read("data/checks.json"))
+        _material(app, source, metadata, checks, index)
+        _coverage(app, metadata, checks)
+        inventory = checks["availability"]
+        witnesses = _json(app.read("data/reachability.json"))["witnesses"]
         require(app.read("data/catalog.html") == directory(metadata, inventory, witnesses, app.read("data/rules.template")),
                 "Offline catalog and published rules differ")
     print("Verified Windows package, sources and hashes", tag)

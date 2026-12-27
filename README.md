@@ -75,6 +75,8 @@
 
 ## 如何核对覆盖
 
+要核实一次手选是否能改变出口，先在目录查看「单选时」的首条命中样本，再核对所选组是否受前置规则限制。例如，地区媒体包里的域名可能已全部由相应视频平台和广告保护接管。此时应查具体平台的出口。提前插入整个地区包可能覆盖平台选择。
+
 每次发布都有 [sources.json](https://github.com/Ghostdehole/CTExcel-Campus-Split/releases/latest/download/sources.json)。完整包中的 `data/coverage.md` 说明收录量、默认实际引用量和首条规则回放结果。两者的差额包括未选择的地区、专项控制与扩展。一个服务可拆成域名、正则、IPv4 和 IPv6 多个内联组。不同服务可能共享域名或网段，匹配条件数不等于独立网站数。
 
 | 文件或目录 | 用途 |
@@ -85,7 +87,9 @@
 | `policy/` 与 `tests/` | 校园例外、DNS 分类、优先级、公开测试样本。 |
 | `tools/`、`source.zip` | 构建程序与同次发行的可编辑数据、输入清单和上游原件。 |
 
-上游旧版本可能转为草稿。需要复现时，请保留同批次的 `source.zip`、`sources.json` 和 `SHA256SUMS`。覆盖报告提供同版索引链接，构建及发布过程见 [构建脚本](./tools/build.py) 和 [发布脚本](./tools/publish.py)。
+上游旧版本可能转为草稿。需要复现时，请保留同批次的四个发布附件。用对应的源代码，在仓库目录执行 `python -B -m tools.audit_bundle dist --run 8`，其中 `dist` 放四个原始附件，将 `8` 换成发布标签末尾 `-r` 后的运行编号。
+
+[发布核验](./tools/audit_bundle.py)会比对归档策略和同批路由器包，读取已解码的分组，重建模板、覆盖报告与离线目录，并与 Windows 包逐项核对。该步骤无需连接校园网、修改代理或重新下载规则。若需从二进制开始重建，请参阅 [构建脚本](./tools/build.py) 和 [发布脚本](./tools/publish.py)。
 
 构建使用官方 sing-box 1.14.9 读取 SRS，核对 GeoData、扩展分片、许可和 SHA-256。生成的 YAML 直接内联，运行时无需下载 GeoSite、GeoIP 或外部规则文件。Windows PowerShell 5.1、PowerShell 7、Mihomo 1.19.33 和 1.19.36 在模拟双网卡上离线验证。实际出口、认证和计费仍需在两条真实线路上核对。
 

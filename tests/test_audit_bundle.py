@@ -2,10 +2,15 @@
 from hashlib import sha256
 from io import BytesIO
 from unittest import TestCase
+from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
-from tools.audit_bundle import _inventory, _providers, _runtime, _windows
+from tools.audit_bundle import (POLICY, _coverage, _decoded_core, _inventory, _policies,
+                                _providers, _restore_template, _runtime, _windows)
+from tools.build import coverage
+from tools.bundle import dumps
 from tools.choices import as_csv
+from tools.render import render
 
 
 def package(entries, mode=0o100644):
@@ -19,6 +24,89 @@ def package(entries, mode=0o100644):
 
 
 class ArchiveChecks(TestCase):
+    def test_policy_copies_are_byte_identical_to_the_router_archive(self):
+        blobs = {name + ".json": dumps({"policy": name}) for name in POLICY}
+        native = dict(selectors=1, selectors_sha256="a" * 64, srs=1)
+        files = {"source/upstream/router-manifest.json": dumps(dict(native=native, router={})),
+                 "source/upstream/router.tar.gz": b"same-edition",
+                 **{"source/policy/" + name: body for name, body in blobs.items()}}
+        index = {"core": {"policy_sha256": "b" * 64}}
+        # The bounded tar reader has its own archive mutation suite.
+        with patch("tools.audit_bundle.unpack", return_value=blobs) as unpack:
+            with package(files) as source:
+                self.assertEqual(_policies(source, "test", index), (blobs, 1))
+            unpack.assert_called_once_with(b"same-edition", "test", {
+                "_selectors": 1, "_selectors_sha256": "a" * 64, "_policy_sha256": "b" * 64})
+            for name in blobs:
+                changed = {**files, "source/policy/" + name: b"{}\n"}
+                with self.subTest(name=name), package(changed) as source, self.assertRaisesRegex(ValueError, name):
+                    _policies(source, "test", index)
+
+    def test_decoded_alias_cannot_drift_even_if_the_renderer_reuses_the_original(self):
+        blobs = {"main.srs": b"same", "alias.srs": b"same", "policy.json": b"{}"}
+        rule = [{"domain": "example.test"}]
+        decoded = {"main.srs": rule, "alias.srs": rule}
+        name = "source/decoded/core.json"
+        with package({name: dumps(decoded)}) as source:
+            self.assertEqual(_decoded_core(source, blobs), decoded)
+        for changed in ({"main.srs": rule}, {**decoded, "alias.srs": [{"domain": "changed.test"}]}):
+            with package({name: dumps(changed)}) as source, self.assertRaisesRegex(ValueError, "core"):
+                _decoded_core(source, blobs)
+
+    def test_replay_rejects_repacked_payloads_reordering_and_plan_drift(self):
+        routes = ["校园网内网", "校园网", "CTExcel热点", "REJECT"]
+        core = {f"site{i}": dict(behavior="domain", payload=[f"{i}.test"]) for i in range(4)}
+        plan = [dict(provider=k, route=v, real=True, lookup=False) for k, v in zip(core, routes)]
+        core["network"] = dict(behavior="ipcidr", payload=["192.0.2.0/24"])
+        plan.append(dict(provider="network", route="校园网", lookup=True, real=False))
+        geo = {"geo-x-domain": dict(behavior="domain", payload=["+.geo.test"]),
+               "geo-y-domain": dict(behavior="domain", payload=["+.two.test"])}
+        ext = {"ext-a": dict(behavior="domain", payload=["+.ads.test"])}
+        template = render("test", {**core, **geo, **ext}, plan).encode()
+        meta = dict(upstream=dict(tag="test"), selection=dict(plan=plan, ip=["network"]),
+                    template=dict(bytes=len(template), sha256=sha256(template).hexdigest()))
+        counts = dict(providers=8, active_providers=5, matchers=8, active_matchers=5,
+                      rules=7, dns_rules=4, fake_rules=5)
+        files = {"source/decoded/geodata.json": dumps(geo), "source/decoded/extensions.json": dumps(ext)}
+
+        def replay(items=files, groups=core, stats=counts, instructions=plan):
+            with package(items) as source:
+                return _restore_template(source, meta, dict(groups), instructions, stats)
+
+        self.assertEqual(replay(), counts)
+        for key, payload in files.items():
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "reproduce"):
+                replay({**files, key: payload.replace(b".test", b".fake")})
+        with self.assertRaisesRegex(ValueError, "reproduce"):
+            replay({**files, "source/decoded/geodata.json": dumps(dict(reversed(list(geo.items()))))})
+        with self.assertRaisesRegex(ValueError, "reproduce"):
+            replay(groups={**core, "site0": dict(behavior="domain", payload=["a.test"])})
+        with self.assertRaisesRegex(ValueError, "plan"):
+            replay(instructions=[{**plan[0], "route": "REJECT"}, *plan[1:]])
+        for key in counts:
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "counts"):
+                replay(stats={**counts, key: counts[key] + 1})
+        with self.assertRaisesRegex(ValueError, "Overlapping"):
+            replay({**files, "source/decoded/extensions.json": dumps(geo)})
+
+    def test_coverage_requires_the_whole_generated_report_even_with_the_right_tag(self):
+        fields = ("srs", "services", "protected", "controls", "geo_labels", "extension_groups",
+                  "providers", "active_providers", "matchers", "active_matchers")
+        meta = dict(release="split-test-r1", counts=dict.fromkeys(fields, 1),
+                    upstream=dict(tag="rules-test", commit="abc", feed="feed", extensions="ext"))
+        sample = dict(hosts=1, explicit=1, fallback_count=0)
+        checks = dict(regression=dict(rules=2, dns_rules=1, cases=sample, services=sample, regional=sample),
+                      availability=dict(optional=0, equivalents={}, guards=[]), addresses=dict(tested=10),
+                      choice_priority=dict(before=0, moved={}, covered={}))
+        body = coverage(meta, checks).encode()
+        with package({"data/coverage.md": body}) as app:
+            _coverage(app, meta, checks)
+            with self.assertRaisesRegex(ValueError, "Coverage"):
+                _coverage(app, meta, {**checks, "addresses": {"tested": 11}})
+        with package({"data/coverage.md": body + b"unverified\n"}) as app:
+            with self.assertRaisesRegex(ValueError, "Coverage"):
+                _coverage(app, meta, checks)
+
     def test_selection_time_limits_must_match_the_archived_source(self):
         start, end = "2031-01-01T00:00:00Z", "2031-01-02T00:00:00Z"
         groups, options = {}, []
