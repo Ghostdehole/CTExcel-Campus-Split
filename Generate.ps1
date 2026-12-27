@@ -440,12 +440,13 @@ function ConvertTo-PortableProfile {
 
     $campCidrs = @($campRanges | ForEach-Object { $_.Cidr })
     $roamCidrs = @($roamRanges | ForEach-Object { $_.Cidr })
-    $localRules = @('  - DOMAIN-SUFFIX,localhost,DIRECT','  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve','  - IP-CIDR6,::1/128,DIRECT,no-resolve')
+    $localAddresses = @('  - IP-CIDR,127.0.0.0/8,DIRECT','  - IP-CIDR6,::1/128,DIRECT')
     foreach ($range in @($selected | Sort-Object -Property Bits -Descending)) {
         $policy = if ($campCidrs -contains $range.Cidr) { '校园网内网' } elseif ($roamCidrs -contains $range.Cidr) { 'CTExcel热点本地' } else { 'DIRECT' }
         $type = if ($range.Bytes.Length -eq 16) { 'IP-CIDR6' } else { 'IP-CIDR' }
-        $localRules += '  - ' + $type + ',' + $range.Cidr + ',' + $policy + ',no-resolve'
+        $localAddresses += '  - ' + $type + ',' + $range.Cidr + ',' + $policy
     }
+    $localRules = @('  - DOMAIN-SUFFIX,localhost,DIRECT') + @($localAddresses | ForEach-Object { $_ + ',no-resolve' })
     $body = Replace-Section $body '^# @local@$' ($localRules -join [char]10)
     $unsupported = @()
     foreach ($version in 4,6) {
@@ -469,7 +470,9 @@ function ConvertTo-PortableProfile {
         $address = $block.Substring(4).Replace(',REJECT,no-resolve', ',no-resolve')
         $body = [regex]::Replace($body, '(?m)^  - DST-PORT,([0-9]+),CTExcel热点$', ('  - AND,((DST-PORT,$1),(' + $address + ')),REJECT' + [char]10 + '$0'))
     }
-    $body = Replace-Section $body '^# @unsupported@$' ($unsupported -join [char]10)
+    # Keep DNS lookups below all domain rules and literal-only family guards.
+    # A name resolving to the hotspot subnet must beat the campus private range.
+    $body = Replace-Section $body '^# @unsupported@$' (($unsupported + $localAddresses) -join [char]10)
     $body = Replace-Section $body '^# @interfaces@$' ($proxyLines -join [char]10)
     if ($body -match '(?m)^# @[\w-]+@') { throw '发现未替换的模板标记，请升级生成器。' }
     return $body.Replace("`n",$lineEnd) + $Template.Substring($providerStart)

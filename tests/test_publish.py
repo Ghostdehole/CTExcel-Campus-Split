@@ -1,4 +1,5 @@
 """Exercise every publishing transition with in-memory CLI and HTTPS substitutes."""
+from collections import Counter
 from hashlib import sha256
 import json
 import os
@@ -23,7 +24,9 @@ def digest(blob):
 def upstream():
     sums = {n: digest(n.encode()) for n in pub.INPUTS}
     tag = "rules-202612252203-" + sums["SHA256SUMS"][:12]
-    source = {"repo": pub.UPSTREAM, "tag": tag, "commit": "b"*40, "release_id": 5, "sha256": sums}
+    source = {"repo": pub.UPSTREAM, "tag": tag, "commit": "b"*40, "release_id": 5, "sha256": sums,
+              "feed": "feeds-" + tag[6:] + "-" + "c"*16,
+              "extensions": "extensions-" + tag[6:] + "-" + "d"*16}
     assets = [{"name": n, "state": "uploaded", "id": i, "size": len(n), "digest": "sha256:"+sums[n],
                "url": f"{API}/assets/{i}", "browser_download_url": f"{WEB}/{tag}/{n}"}
               for i, n in enumerate(sorted(sums), 1)]
@@ -140,6 +143,27 @@ class PublishTests(TestCase):
             pub.main()
         self.assertEqual(self.writes, ["create", *sorted(pub.OUTPUTS), "edit"])
 
+    def test_coverage_and_release_notes_survive_upstream_retirement(self):
+        from tools.build import coverage
+
+        pub.publish(self.folder)
+        notes, = [arg[5:] for call in self.run.call_args_list for arg in call.args[0] if arg.startswith("body=")]
+        stats = {"rules": 0, "dns_rules": 0, "regional": Counter(), "services": Counter(), "cases": Counter()}
+        report = {"availability": {"optional": 0, "equivalents": [], "guards": []},
+                  "choice_priority": {"before": 0, "moved": [], "covered": []},
+                  "regression": stats, "addresses": {"tested": 0}}
+        summary = coverage({**self.sources, "counts": Counter()}, report)
+        self.assertIn(self.tag, summary)
+        pin = self.sources["upstream"]
+        for text in (notes, summary):
+            self.assertIn(pin["tag"], text)
+            self.assertNotIn("/releases/", text)
+            for path in ("commit/" + pin["commit"], "blob/" + pin["feed"] + "/index.json",
+                         "blob/" + pin["extensions"] + "/index.json"):
+                self.assertIn(f"(https://github.com/{pub.UPSTREAM}/{path})", text)
+            for name in ("source.zip", "sources.json", "SHA256SUMS", "source/upstream/", "source/guards/"):
+                self.assertIn(name, text)
+
     def test_unlisted_new_draft_and_lagging_reads_never_repeat_writes(self):
         base = f"repos/{pub.REPO}/releases"
         self.delayed = {
@@ -219,7 +243,9 @@ class PublishTests(TestCase):
     def test_local_drift_and_wrong_context_fail_before_cli(self):
         self.assertEqual(len(pub.INPUTS), 21)
         wrong = {**self.sources["upstream"]["sha256"], "extensions-index.json": "g"*64}
+        older = self.sources["upstream"]["extensions"].replace("202612252203", "202612242203")
         for field, value in (("repo", "another/project"), ("tag", "wrong"), ("commit", "bad"),
+                             ("feed", "feeds"), ("extensions", older), ("feed", None),
                              ("release_id", True), ("sha256", {}), ("sha256", wrong)):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 self.seal({**self.sources, "upstream": {**self.sources["upstream"], field: value}})

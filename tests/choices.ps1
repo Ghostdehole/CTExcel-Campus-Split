@@ -200,7 +200,7 @@ function Test-ChoiceOverrides([string]$Text, [hashtable]$Changes) {
             } else {
                 $expected[$key] = "$target|"
                 $server = if ($target -eq 'REJECT') { 'blocked' } elseif ($target -eq '校园网') { 'campus_public' } else { 'roaming' }
-                $mode = if ($target -eq 'REJECT' -or $id -eq 'PfGithub') { 'real-ip' } else { 'fake-ip' }
+                $mode = if ($target -eq 'REJECT' -or $id -in 'PfGithub','PfGithubCopilot' -or $githubNames.ContainsKey($id)) { 'real-ip' } else { 'fake-ip' }
                 Assert-Choice ($head -cmatch "(?m)^    'rule-set:$key': [*&]$server$") "DNS policy $key"
                 Assert-Choice ($head.Contains("    - 'RULE-SET,$key,$mode'`n")) "DNS answer mode $key"
             }
@@ -216,12 +216,30 @@ function Test-ChoicePriority {
     Test-ChoiceSearch
     # Inspect the generated rules separately from the metadata used to choose their insertion points.
     $rules = 'geosite-youtube=campus,geoip-telegram=campus,geosite-category-stun=reject'
+    $changes = @{ 'geosite-youtube'='校园网'; 'geoip-telegram'='校园网'; 'geosite-category-stun'='REJECT' }
+    foreach ($id in @($githubNames.Keys) + @('ext:dev-npm','geosite-github@telemetry')) {
+        $rules += ",$id=hotspot"
+        $changes[$id] = 'CTExcel热点'
+    }
     $profile = Select-CTExcelProfile -Template $template -Selection $selection -Rules $rules -ActiveOnly -Now $fresh `
         -WarningVariable notices -WarningAction SilentlyContinue
     Assert-Choice ($notices.Count -eq 1 -and $notices[0].Message -match 'geosite-category-stun.*完全覆盖.*rtc-cn、rtc-world') 'STUN warning'
-    $changes = @{ 'geosite-youtube'='校园网'; 'geoip-telegram'='校园网'; 'geosite-category-stun'='REJECT' }
     Test-ChoiceOverrides $profile $changes
     $head = Get-ChoiceHeader $profile
+    foreach ($id in $githubNames.Keys) {
+        $owner = $githubNames[$id]
+        $reference = $original[$owner]
+        $domains = $template.Substring($reference.Start,$reference.Size)
+        foreach ($key in $options[$id].parts) {
+            Assert-ChoiceOrder $head @($key,$owner)
+            $part = $original[$key]
+            $items = $template.Substring($part.Start,$part.Size)
+            Assert-Choice ($items.Contains('    behavior: domain')) "Unexpected matcher for $id"
+            foreach ($line in ($items -split "`n" | Where-Object { $_.StartsWith('      - ') })) {
+                Assert-Choice ($domains.Contains("`n$line`n")) "$id has a domain outside $owner - $line"
+            }
+        }
+    }
     foreach ($key in $options['geosite-youtube'].parts) {
         Assert-ChoiceOrder $head @('pfwechat','local-net','pfeducationbistu','pftaboola','ads-cn-extra','pfadssafe',$key,'pfyoutube')
     }
@@ -239,6 +257,67 @@ function Test-ChoicePriority {
     Test-ChoiceCore $profile -DualStack
 }
 
+function Test-ChoiceLineEndings([string]$Text) {
+    # Reuse the active template to keep this check small. Add a dormant
+    # provider so that active-only has to drop exactly one CRLF block.
+    $extra = "  fixture-off:`n    type: inline`n    behavior: domain`n    payload:`n      - 'unused.invalid'`n"
+    $windows = ($Text + $extra).Replace("`n", "`r`n")
+    $rules = 'PfGithub=campus'
+    $expected = (Select-CTExcelProfile -Template $Text -Selection $selection -Rules $rules).Replace("`n", "`r`n")
+    foreach ($minimal in $true, $false) {
+        $profile = Select-CTExcelProfile -Template $windows -Selection $selection -Rules $rules -ActiveOnly:$minimal
+        if (-not $minimal) { $expected += $extra.Replace("`n", "`r`n") }
+        Assert-Choice ($profile.Equals($expected, [StringComparison]::Ordinal)) "CRLF differed for ActiveOnly=$minimal"
+    }
+}
+
+function Test-ChoiceWindows {
+    # Only the generated header determines which groups are enabled. Avoid
+    # copying the entire catalog for each boundary, then test the full
+    # templates and native parser separately below.
+    $probe = $header + "rule-providers:`n"
+    function Assert-Window([datetime]$At, [string]$Notice, [bool]$Enabled) {
+        $result = Select-CTExcelProfile -Template $probe -Selection $selection -Rules "$id=reject" -Now $At `
+            -WarningVariable warnings -WarningAction SilentlyContinue
+        Assert-Choice ($warnings.Count -eq 1 -and $warnings[0].Message -match $Notice) "$id warning at $At"
+        $rows = Get-ChoiceRoutes $result
+        $expected = $baseline.Count
+        foreach ($part in $opt.parts) {
+            Assert-Choice ($rows.ContainsKey($part) -eq $Enabled) "$id membership at $At"
+            if ($Enabled) { $expected++ }
+        }
+        foreach ($replacement in 'ext:global-pro','ext:cn-app-lite') {
+            $keep = $id -eq 'ext:balanced-combined' -and -not $Enabled
+            foreach ($part in $options[$replacement].parts) {
+                Assert-Choice ($rows.ContainsKey($part) -eq $keep) "$id alternative $part at $At"
+                if ($keep) { $expected++ }
+            }
+        }
+        Assert-Choice ($rows.Count -eq $expected) "$id unexpected provider at $At"
+    }
+    foreach ($id in 'ext:phishing-active','ext:gateway-threat-ipv4','ext:threat-mini','ext:threat-medium','ext:balanced-combined') {
+        $opt = $options[$id]
+        Assert-Choice ($opt.source_utc -and $opt.expires) "Missing validity window for $id"
+        $start = Get-ChoiceUtc $opt.source_utc
+        $end = Get-ChoiceUtc $opt.expires
+        Assert-Choice ($start -lt $end) "Reversed validity window for $id"
+        Assert-Window $start.AddHours(-1) '尚未生效' $false
+        Assert-Window $start '有效期' $true
+        Assert-Window $end.AddTicks(-1) '有效期' $true
+        Assert-Window $end '已过期' $false
+        $originalStart = $opt.source_utc
+        try {
+            $opt.source_utc = $start.ToLocalTime()
+            Assert-Window $start.AddTicks(-1) '尚未生效' $false
+            Assert-Window $start '有效期' $true
+            foreach ($invalid in @($null,'invalid',$end.ToString('o'))) {
+                $opt.source_utc = $invalid
+                Assert-Window $start '起止时间' $false
+            }
+        } finally { $opt.source_utc = $originalStart }
+    }
+}
+
 $caseName = 'Local bundle'
 $data = Read-CTExcelSnapshotData (Read-CTExcelFile (Join-Path $Root 'data\sources.json') 4MB) (Read-CTExcelFile (Join-Path $Root 'data\rules.template') 256MB)
 $selection = $data.Metadata.selection
@@ -246,6 +325,10 @@ $template = [Text.Encoding]::UTF8.GetString($data.TemplateBytes)
 $data = $null
 $options = @{}
 foreach ($opt in $selection.options) { $options.Add($opt.id, $opt) }
+$githubNames = @{
+    'geosite-github'='pfgithub'; 'ext:dev-github'='pfgithub'
+    'geosite-github-copilot'='pfgithubcopilot'; 'ext:ai-copilot'='pfgithubcopilot'
+}
 foreach ($id in 'PfYoutube','PfGithub','geosite-google@cn','geoip-jp','geoip-ad','extra:cn-bgp-agreement','ext:balanced-combined','ext:phishing-active') {
     Assert-Choice ($options.ContainsKey($id)) "Missing option $id"
 }
@@ -282,6 +365,8 @@ foreach ($pair in $selection.exclusive) {
     Assert-ChoiceRejected ("{0}={1},{2}={3}" -f $pair[0],$options[$pair[0]].via[0],$pair[1],$options[$pair[1]].via[0]) '互斥'
 }
 Assert-Choice ($selection.exclusive.Count -gt 0) 'Missing conflict tests'
+$caseName = 'Time-limited feeds'
+Test-ChoiceWindows
 
 $scratch = Join-Path $ScratchRoot ('choices-' + [guid]::NewGuid().ToString('N'))
 $scratch = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($scratch)
@@ -302,6 +387,7 @@ try {
     Assert-Choice ($header.Equals($activeHead, [StringComparison]::Ordinal)) 'Default DNS, fake IP, route order or target changed'
     Test-ChoicePayloads $active $activeHead $baseline
     Test-ChoiceCore $active
+    Test-ChoiceLineEndings $active
 
     $caseName = 'Expired phishing feed'
     $expired = Get-ChoiceVariant 'ext:phishing-active=reject' $phishing 1

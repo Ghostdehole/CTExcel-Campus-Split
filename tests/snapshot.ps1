@@ -19,20 +19,27 @@ function Add-TestPart($Archive, [string]$Name, [byte[]]$Bytes) {
 }
 function New-TestPackage([int]$Run, [string]$Fault = '') {
     $stamp = if ($Fault -eq 'older') { '202612242203' } else { '202612252203' }
-    $source = "$stamp-665b44bf4f3f"
+    $identity = if ($Fault -in 'sameId','newSource') { '0123456789ab' } else { '665b44bf4f3f' }
+    $source = "$stamp-$identity"
     $tag = "split-$source-r$Run"
-    $body = "# CTExcel Campus Split`n# test $Run`nrule-providers:`n# " + ('x' * 1MB)
+    $headline = "# CTExcel Campus Split`n# Ghostdehole/routing-rules rules-$source`n"
+    $body = $headline + "# test $Run`nrule-providers:`n# " + ('x' * 1MB)
     if ($Fault -eq 'boundary') {
-        $prefix = "# CTExcel Campus Split`r`n# "
+        $prefix = $headline.Replace("`n","`r`n") + '# '
         $body = $prefix + ('x' * (1MB - 2 - $prefix.Length)) + "`r`nrule-providers:`r`n# 中文测试"
     }
     if ($Fault -eq 'header') { $body = $body.Replace('CTExcel','Other') }
+    if ($Fault -eq 'sourceHeader') { $body = $body.Replace("rules-$source",'rules-202612242203-665b44bf4f3f') }
     if ($Fault -eq 'providers') { $body = $body.Replace('rule-providers:','removed:') }
     if ($Fault -eq 'small') { $body = $body.Substring(0,100) }
     $template = [Text.Encoding]::UTF8.GetBytes($body)
     $info = @{
         schema=1; format='ctexcel-inline-v1'; release=$tag
-        upstream=@{ repo='Ghostdehole/routing-rules'; tag="rules-$source"; published_at='2026-12-26T13:09:34Z' }
+        upstream=@{
+            repo='Ghostdehole/routing-rules'; tag="rules-$source"; published_at='2026-12-26T13:09:34Z'
+            release_id=60; commit='a'*40; sha256=@{ SHA256SUMS=$identity+('b'*52); 'release.json'='c'*64; 'router.tar.gz'='d'*64 }
+        }
+        selection=@{ options=@(@{id='demo'}); plan=@(@{provider='demo'}) }
         template=@{ sha256=(Get-CTExcelDigest $template); bytes=$template.Length }
     }
     switch ($Fault) {
@@ -40,6 +47,14 @@ function New-TestPackage([int]$Run, [string]$Fault = '') {
         'schema' { $info.schema = '1' }
         'format' { $info.format = 'different' }
         'date' { $info.upstream.published_at = '2026-12-01T09:00:00Z' }
+        'oldId' { $info.upstream.release_id = 59 }
+        'invalidId' { $info.upstream.release_id = $true }
+        'newSource' { $info.upstream.release_id = 61; $info.upstream.sha256.'release.json' = 'd'*64 }
+        'commit' { $info.upstream.commit = 'd'*40 }
+        'receipt' { $info.upstream.sha256.'release.json' = 'd'*64 }
+        'input' { $info.upstream.sha256.'router.tar.gz' = 'f'*64 }
+        'sums' { $info.upstream.sha256.SHA256SUMS = 'f'*64 }
+        'selection' { $info.selection.plan = @() }
         'tag' { $info.upstream.tag = 'rules-202612242203-665b44bf4f3f' }
         'version' { $info.release = "split-$source-r999" }
         'hash' { $info.template.sha256 = '0'*64 }
@@ -47,7 +62,7 @@ function New-TestPackage([int]$Run, [string]$Fault = '') {
         'length' { $info.template.bytes-- }
         'encoding' { $template[100] = 255; $info.template.sha256 = Get-CTExcelDigest $template }
     }
-    $json = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $info -Compress))
+    $json = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $info -Depth 6 -Compress))
     if ($Fault -eq 'bom') { $json = [byte[]]([Text.Encoding]::UTF8.GetPreamble() + $json) }
     $ms = [IO.MemoryStream]::new()
     $archive = [IO.Compression.ZipArchive]::new($ms, [IO.Compression.ZipArchiveMode]::Create, $true)
@@ -66,8 +81,12 @@ function New-TestPackage([int]$Run, [string]$Fault = '') {
         browser_download_url="https://github.com/Ghostdehole/CTExcel-Campus-Split/releases/download/$tag/CTExcel-Campus-Split.zip"
         digest=('sha256:' + (Get-CTExcelDigest $zip))
     }
-    $api = @{tag_name=$tag; draft=$false; prerelease=$false; assets=@($asset)}
-    [pscustomobject]@{ Tag=$tag; Body=$template; Json=$json; Zip=$zip; Api=$api; Asset=$asset }
+    $metadata = @{
+        name='sources.json'; state='uploaded'; size=$json.Length; digest=('sha256:' + (Get-CTExcelDigest $json))
+        browser_download_url="https://github.com/Ghostdehole/CTExcel-Campus-Split/releases/download/$tag/sources.json"
+    }
+    $api = @{tag_name=$tag; draft=$false; prerelease=$false; assets=@($asset,$metadata); author=@{login='github-actions[bot]'}}
+    [pscustomobject]@{ Tag=$tag; Body=$template; Json=$json; Zip=$zip; Api=$api; Asset=$asset; Sources=$metadata }
 }
 
 
@@ -152,7 +171,7 @@ try {
     $d = New-TestPackage 4
     Assert-Failure { Get-CTExcelSnapshot -Root $root -Refresh } 'No data and no network'
     $online = $a
-    $online.Api.assets = @(@{name='source.zip'},@{name='sources.json'},$a.Asset,@{name='SHA256SUMS'})
+    $online.Api.assets = @(@{name='source.zip'},$a.Sources,$a.Asset,@{name='SHA256SUMS'})
     $requests = @()
     $why = ''
     try { $null = Get-CTExcelSnapshot -Root $root } catch { $why = $_.Exception.Message }
@@ -197,6 +216,11 @@ try {
     Assert-Case ($requests.Count -eq 2) 'An older release incurred an unnecessary archive transfer'
     $online = New-TestPackage 5 date
     Assert-Version $c.Tag -Refresh
+    foreach ($fault in 'oldId','sameId','commit','receipt','input','selection','sourceHeader') {
+        $online = New-TestPackage 5 $fault
+        Assert-Version $c.Tag -Refresh
+        Assert-Case ((Get-CTExcelDigest ([IO.File]::ReadAllBytes($cache))) -ceq (Get-CTExcelDigest $c.Zip)) "Replaced cache on $fault"
+    }
     $online = $d
     $race = New-TestPackage 6
     $latest = $race
@@ -266,15 +290,27 @@ try {
     $online = New-TestPackage 7 boundary
     $boundary = Get-CTExcelSnapshot -Root $root -Refresh
     Assert-Case ($boundary.Metadata.release -ceq $online.Tag -and $boundary.Template.EndsWith('中文测试')) 'Split rule-providers header or UTF-8 decoding'
-    foreach ($fault in 'header','providers','small','repo','schema','format','tag','version','hash','hashArray','length','encoding','bom','missing','duplicate') {
+    $online = New-TestPackage 9 newSource
+    Assert-Version $online.Tag -Refresh
+    Assert-Version $online.Tag
+    foreach ($fault in 'header','sourceHeader','providers','small','repo','schema','format','tag','version','hash','hashArray','length','encoding','bom','missing','duplicate','invalidId','sums','selection') {
         $bad = New-TestPackage 7 $fault
         Assert-Failure { Read-CTExcelArchive $bad.Zip $bad.Tag } "Accepted $fault"
     }
-    foreach ($fault in 'draft','prerelease','tag','absent','multiple','caseAlias','url','digest','digestArray','size','oversize','state','name') {
+    foreach ($fault in 'draft','prerelease','owner','tag','absent','multiple','caseAlias','url','digest','digestArray','size','oversize','state','name',
+        'missingSources','duplicateSources','sourceUrl','sourceState','sourceSize','sourceHash','sourceOversize') {
         $online = New-TestPackage 9
         switch ($fault) {
             'draft' { $online.Api.draft = $true }
             'prerelease' { $online.Api.prerelease = $true }
+            'owner' { $online.Api.author.login = 'other' }
+            'missingSources' { $online.Api.assets = @($online.Asset) }
+            'duplicateSources' { $online.Api.assets += @{name='SOURCES.json'} }
+            'sourceUrl' { $online.Sources.browser_download_url = 'https://example.invalid/sources.json' }
+            'sourceState' { $online.Sources.state = 'starter' }
+            'sourceSize' { $online.Sources.size++ }
+            'sourceHash' { $online.Sources.digest = 'sha256:' + '0'*64 }
+            'sourceOversize' { $online.Sources.size = 4MB + 1 }
             'tag' { $online.Api.tag_name = 'split-../main' }
             'absent' { $online.Api.assets = @(@{name='source.zip'},@{name='sources.json'},@{name='SHA256SUMS'}) }
             'multiple' { $online.Api.assets += $online.Asset }
@@ -289,7 +325,7 @@ try {
         }
         $requests = @()
         Assert-Failure { Get-CTExcelRelease } "Accepted release $fault"
-        if ($fault -notin 'digest','size') { Assert-Case ($requests.Count -eq 1) "Fetched unsafe $fault" }
+        if ($fault -notin 'digest','size','sourceSize','sourceHash') { Assert-Case ($requests.Count -eq 1) "Fetched unsafe $fault" }
     }
     Assert-Case (Test-CTExcelAssetRedirect 'https://release-assets.githubusercontent.com/signed?temporary=yes') 'GitHub CDN rejected'
     foreach ($url in 'http://release-assets.githubusercontent.com/file','https://example.invalid/file',

@@ -79,7 +79,8 @@ def inventory(metadata, availability, witnesses, template, preset):
         role = "guard" if name in guards else "alias" if name in aliases else "on" if route else "off"
         rows.append([name, title, key, kind, number, route, role, option.get("via", []),
                      witnesses.get(name, ""), preset.get(key, ""), option.get("expires", ""),
-                     aliases.get(name, ""), option.get("covered_by", []), option.get("witness", "")])
+                     aliases.get(name, ""), option.get("covered_by", []), option.get("witness", ""),
+                     option.get("source_utc", "")])
     require(sum(r[4] for r in rows) == counts["matchers"]
             and sum(r[4] for r in rows if r[5]) == counts["active_matchers"], "Catalog payload count mismatch")
     return {"release": metadata["release"], "rows": rows, "preset": len(preset),

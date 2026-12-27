@@ -22,6 +22,10 @@ CDN = {"release-assets.githubusercontent.com", "objects.githubusercontent.com",
        "github-releases.githubusercontent.com"}
 MIB = 1 << 20
 PARTITIONS = {"core": "SHA256SUMS", "feed": "feed-SHA256SUMS", "extensions": "extensions-SHA256SUMS"}
+MANIFESTS = {"manifest.json", "router-manifest.json", "extensions-index.json"}
+# Same contract as routing_rules.delivery.router_package.PASSWALL.
+PASSWALL = {"geosite.dat", "geoip.dat", "cn-supplement.srs", "education-direct.srs",
+            "ads.srs", "policy.json", "catalog.json"}
 SHA = re.compile(r"[0-9a-f]{64}")
 
 
@@ -30,14 +34,24 @@ def _limit(name):
         return MIB
     if name == "router.tar.gz":
         return 12 * MIB
-    if name in ("manifest.json", "router-manifest.json", "NOTICES.txt", "feed-NOTICES.txt"):
+    if name in MANIFESTS or name in ("NOTICES.txt", "feed-NOTICES.txt", "extensions-NOTICES.txt", "native-coverage.json"):
         return 4 * MIB
+    if name in ("source.tar.gz", "geodata-srs.tar.gz", "geodata-mrs.tar.gz"):
+        return 32 * MIB
     return 128 * MIB
 
 
 def _require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def _published(value):
+    # strptime alone accepts unpadded fields and lowercase t/z. Windows uses
+    # ParseExact and the scheduler compares the canonical UTC strings.
+    _require(isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value),
+             "Invalid release publication time")
+    datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
 
 
 def _json(raw):
@@ -113,12 +127,13 @@ def _assets(meta):
              and re.fullmatch(r"rules-[0-9]{12}-[0-9a-f]{12}", tag)
              and re.fullmatch(r"[0-9a-f]{40}", meta["target_commitish"])
              and isinstance(rows, list) and 0 < len(rows) <= 64, "Invalid public release identity")
-    datetime.strptime(meta["published_at"], "%Y-%m-%dT%H:%M:%SZ")
+    datetime.strptime(tag[6:18], "%Y%m%d%H%M")
+    _published(meta["published_at"])
     assets = {}
     for row in rows:
         name, aid = row["name"], row["id"]
         _require(_filename(name) and type(aid) is int and aid > 0 and row["state"] == "uploaded"
-                 and type(row["size"]) is int and 0 < row["size"] <= 128 * MIB
+                 and type(row["size"]) is int and 0 < row["size"] <= _limit(name)
                  and re.fullmatch(r"sha256:[0-9a-f]{64}", row["digest"])
                  and row["url"] == f"{API}/assets/{aid}"
                  and row["browser_download_url"] == f"{WEB}/{tag}/{name}", "Invalid release asset")
@@ -159,6 +174,7 @@ def _receipt(raw, tag, commit):
              and len({k.lower() for k in hashes} | {"release.json"}) == len(hashes) + 1
              and all(isinstance(v, str) and SHA.fullmatch(v) for v in hashes.values()),
              "Receipt does not identify this release")
+    datetime.strptime(tag[6:18], "%Y%m%d%H%M")
     for key, prefix in (("feed", "feeds"), ("extensions", "extensions")):
         _require(re.fullmatch(prefix + "-" + tag[6:] + "-[0-9a-f]{16}", refs[key])
                  and SHA.fullmatch(refs[key + "_index_sha256"]), "Mixed release references")
@@ -173,6 +189,7 @@ def _receipt(raw, tag, commit):
     _require({"manifest.json", "catalog.json", "policy.json", "geosite.dat", "geoip.dat"} <= files["core"].keys()
              and {"coverage.json", "router.tar.gz", "router-manifest.json"} <= files["feed"].keys()
              and files["extensions"].get("index.json") == "extensions-index.json"
+             and {"clients.tar.gz", "source.tar.gz"} <= files["extensions"].keys()
              and set(hashes) == mapped.keys() | {"subscriptions.html"}
              and hashes["SHA256SUMS"].startswith(tag[-12:])
              and refs["extensions_index_sha256"] == hashes["extensions-index.json"],
@@ -193,7 +210,7 @@ def _check_partition(receipt, scope, raw):
 
 def _check_document(name, raw, receipt, sizes):
     """Cross-check internal identities even when every file has a valid external digest."""
-    if name not in ("manifest.json", "router-manifest.json", "extensions-index.json"):
+    if name not in MANIFESTS:
         return
     doc = _json(raw)
     refs, hashes = receipt["refs"], receipt["sha256"]
@@ -209,7 +226,9 @@ def _check_document(name, raw, receipt, sizes):
         _require(isinstance(native, dict) and type(native.get("selectors")) is int
                  and 0 < native["selectors"] <= 4000 and SHA.fullmatch(native["selectors_sha256"]),
                  "Invalid router selector table")
-        for key, asset in doc.get("passwall", {}).items():
+        _require(isinstance(doc.get("passwall"), dict) and doc["passwall"].keys() == PASSWALL,
+                 "Router references missing or from a different release")
+        for key, asset in doc["passwall"].items():
             _require(key in receipt["files"]["core"] and asset["sha256"] == hashes[key]
                      and asset["url"] == f"{WEB}/{tag}/{key}" and type(asset["bytes"]) is int
                      and 0 < asset["bytes"] == sizes.get(key, asset["bytes"]),
@@ -235,8 +254,11 @@ def _check_document(name, raw, receipt, sizes):
                  and refs["feed"].endswith(hashlib.sha256(feed).hexdigest()[:16])
                  and doc["source_commit"] == refs["commit"] and doc["tag"] == refs["extensions"]
                  and doc["tag"].endswith(hashlib.sha256(compact).hexdigest()[:16])
+                 and doc["pinned"] == f"https://raw.githubusercontent.com/{REPO}/{refs['extensions']}/"
+                 and doc["archive"] == "clients.tar.gz" and doc["source"] == "source.tar.gz"
                  and doc["archives_sha256"] == {k: hashes[k] for k in ("source.tar.gz", "clients.tar.gz")},
                  "Extension index belongs to a different release")
+    return doc
 
 
 def fetch_release(target: Path, names: set[str]) -> dict:
@@ -269,7 +291,9 @@ def fetch_release(target: Path, names: set[str]) -> dict:
             raw = _download(assets[name], MIB)
             _check_partition(receipt, scope, raw)
             (stage / name).write_bytes(raw)
-        for name in sorted(selected - set(PARTITIONS.values()) - {"release.json"}):
+        # Reject mixed or incomplete manifests before paying for bulk archives.
+        remaining = selected - set(PARTITIONS.values()) - {"release.json"}
+        for name in sorted(remaining, key=lambda n: (n not in MANIFESTS, n)):
             raw = _download(assets[name], _limit(name))
             try:
                 _check_document(name, raw, receipt, sizes)

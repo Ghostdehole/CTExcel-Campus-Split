@@ -4,7 +4,7 @@ from io import BytesIO
 from unittest import TestCase
 from zipfile import ZipFile, ZipInfo
 
-from tools.audit_bundle import _inventory, _providers, _runtime
+from tools.audit_bundle import _inventory, _providers, _runtime, _windows
 from tools.choices import as_csv
 
 
@@ -19,6 +19,24 @@ def package(entries, mode=0o100644):
 
 
 class ArchiveChecks(TestCase):
+    def test_selection_time_limits_must_match_the_archived_source(self):
+        start, end = "2031-01-01T00:00:00Z", "2031-01-02T00:00:00Z"
+        groups, options = {}, []
+        for name in ("phishing-active", "gateway-threat-ipv4", "threat-medium", "threat-mini", "balanced-combined"):
+            fallback = ["global-pro", "cn-app-lite"] if name == "balanced-combined" else []
+            groups[name] = dict(choices=["reject"], validity=dict(source_utc=start, expires_utc=end, on_expiry=fallback))
+            options.append(dict(id="ext:" + name, source_utc=start, expires=end,
+                                fallback=["ext:" + key for key in fallback]))
+        index = dict(groups=groups)
+        _windows(dict(options=options), index)
+        for field, value in (("source_utc", end), ("expires", start), ("fallback", [])):
+            changed = [*options[:-1], {**options[-1], field: value}]
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "protection windows"):
+                _windows(dict(options=changed), index)
+        for changed in (options[:-1], options + options[:1], options + [dict(id="extra", expires=end)]):
+            with self.assertRaisesRegex(ValueError, "protection windows"):
+                _windows(dict(options=changed), index)
+
     def test_allowlist_and_regular_files(self):
         good = {"Generate.ps1": b"content", "data/rules.template": b"payload"}
         with package(good) as z:

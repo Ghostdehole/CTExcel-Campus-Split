@@ -39,8 +39,10 @@ def fixture():
     add("ext-ad-guard-cn", "login.ads.example", "exact.example")
     add("ext-ad-guard-world", "deep.login.ads.example", "except.example")
     records["balanced-combined"].update(
-        ad_guard_for=ADS.copy(), ad_guards=[dict(id="ad-guard-" + key, count=2) for key in ("cn", "world")],
-        validity=dict(expires_utc="2031-03-04T01:02:03Z", on_expiry=["global-pro", "cn-app-lite"]))
+        ad_guard_for=ADS.copy(), ad_guards=[dict(id="ad-guard-" + key, count=2) for key in ("cn", "world")])
+    for key in [*SAFETY, "balanced-combined"]:
+        records[key]["validity"] = dict(source_utc="2031-03-03T01:02:03Z", expires_utc="2031-03-04T01:02:03Z",
+                                        on_expiry=["global-pro", "cn-app-lite"] if key == "balanced-combined" else [])
     index = dict(groups=records, aliases={}, platform_before_region={"PfTvb": "media-hk"},
                  exclusive=[["threat-mini", "threat-medium"],
                                             ["balanced-combined", "threat-mini"]])
@@ -158,6 +160,9 @@ class ChoiceTests(TestCase):
             self.assertEqual((row["current"], row["via"]), ("off", ["reject"]))
             self.assertEqual(row["parts"], self.extensions[key])
         balanced = rows["ext:balanced-combined"]
+        for key in [*SAFETY, "balanced-combined"]:
+            self.assertEqual(rows["ext:" + key]["source_utc"], "2031-03-03T01:02:03Z")
+        self.assertNotIn("source_utc", rows["ext:global-pro"])
         self.assertEqual(balanced["expires"], "2031-03-04T01:02:03Z")
         self.assertEqual(balanced["fallback"], ["ext:global-pro", "ext:cn-app-lite"])
         self.assertEqual(result["exclusive"], [["ext:threat-mini", "ext:threat-medium"],
@@ -185,7 +190,21 @@ class ChoiceTests(TestCase):
         self.assertEqual(len(entries), len(selection["options"]))
         self.assertEqual(entries["ext:new-platform"][2:4], ["off", "hotspot / campus"])
         self.assertEqual(entries["ext:balanced-combined"][-1], "2042-01-01T00:00:00Z")
+        self.assertEqual(entries["ext:balanced-combined"][-2], "2031-03-03T01:02:03Z")
         self.assertIn("Example, Inc.", entries["PfNews"][1])
+
+    def test_unreviewed_windows_and_fallbacks_cannot_silently_enable_feeds(self):
+        safety = self.index["groups"]["threat-mini"]
+        window = safety.pop("validity")
+        with self.assertRaisesRegex(ValueError, "window"):
+            self.catalog()
+        safety["validity"] = dict(window, on_expiry=["global-pro"])
+        with self.assertRaisesRegex(ValueError, "window"):
+            self.catalog()
+        safety["validity"] = window
+        window.pop("source_utc")
+        with self.assertRaisesRegex(ValueError, "window"):
+            self.catalog()
 
     def test_conflicting_or_unsafe_updates_fail(self):
         with self.assertRaisesRegex(ValueError, "conflicting"):

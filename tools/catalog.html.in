@@ -117,8 +117,8 @@ const labels={campus:'校园网',hotspot:'CTExcel 热点',reject:'拦截'};
 const kinds={domain:'域名',ipcidr:'IP 范围',classical:'组合规则'};
 const buckets={all:'全部',on:'默认引用',off:'可选',alias:'等价分组',guard:'广告例外'};
 const names={'校园网':'校园网','校园网内网':'校园网内网','CTExcel热点':'CTExcel 热点',REJECT:'拦截'};
-const nodes=data.rows.map(([name,title,id,kind,count,via,role,choices,example,preset,expires,alias,covered,witness])=>
-  ({name,title,id,kind,count,via,role,choices,example,preset,expires,alias,covered,witness,
+const nodes=data.rows.map(([name,title,id,kind,count,via,role,choices,example,preset,expires,alias,covered,witness,starts])=>
+  ({name,title,id,kind,count,via,role,choices,example,preset,expires,alias,covered,witness,starts,
     search:[name,title,id,example,alias,kinds[kind],witness].join(' ').toLowerCase()}));
 const q=byId('query'),route=byId('route'),metered=byId('preset'),body=byId('body');
 let scope='all',page=0;
@@ -158,7 +158,7 @@ function info(item){
       const other=pairs.filter(v=>v.includes(item.id)).flat().filter(v=>v!==item.id);
       if(other.length)add(title+'　'+other.join('、'));
     }
-    if(item.expires)add('时效截止　'+item.expires+'，生成时会检查。已经导入的静态配置不会自动变化。');
+    if(item.expires)add('有效期　'+item.starts+' 生效，'+item.expires+' 起失效。生成时检查，已导入的静态配置不会自动变化。');
   }
   return section;
 }

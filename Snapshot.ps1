@@ -70,8 +70,20 @@ function Read-CTExcelSnapshotData([byte[]]$SourceBytes, [byte[]]$TemplateBytes, 
     }
     $date = [datetime]::ParseExact($Matches[1], 'yyyyMMddHHmm', [Globalization.CultureInfo]::InvariantCulture)
     $run = [long]$Matches[3]
-    if ($upstream.tag -isnot [string] -or $upstream.tag -cne ('rules-' + $Matches[1] + '-' + $Matches[2])) {
+    $prefix = $Matches[2]
+    if ($upstream.tag -isnot [string] -or $upstream.tag -cne ('rules-' + $Matches[1] + '-' + $prefix) -or
+        ($upstream.release_id -isnot [int] -and $upstream.release_id -isnot [long]) -or $upstream.release_id -le 0 -or
+        $upstream.commit -isnot [string] -or $upstream.commit -cnotmatch '\A[0-9a-f]{40}\z' -or
+        $upstream.sha256.'release.json' -isnot [string] -or $upstream.sha256.SHA256SUMS -isnot [string] -or
+        -not $upstream.sha256.SHA256SUMS.StartsWith($prefix, [StringComparison]::Ordinal)) {
         throw '上游规则版本不匹配。'
+    }
+    foreach ($entry in $upstream.sha256.PSObject.Properties) {
+        if ($entry.Value -isnot [string] -or $entry.Value -cnotmatch '\A[0-9a-f]{64}\z') { throw '上游文件摘要无效。' }
+    }
+    if ($info.selection.plan -isnot [array] -or -not $info.selection.plan.Count -or
+        $info.selection.options -isnot [array] -or -not $info.selection.options.Count) {
+        throw '规则目录或默认分流计划缺失。'
     }
     $published = $upstream.published_at
     if ($published -is [datetime]) { $published = $published.ToUniversalTime().ToString('u').Replace(' ', 'T') }
@@ -89,12 +101,15 @@ function Read-CTExcelSnapshotData([byte[]]$SourceBytes, [byte[]]$TemplateBytes, 
     for ($start = 0; $start -lt $TemplateBytes.Length; $start += 1MB) {
         $count = [Math]::Min(1MB + 32, $TemplateBytes.Length - $start)
         $header = [Text.Encoding]::ASCII.GetString($TemplateBytes, $start, $count)
-        if ($start -eq 0 -and $header -cnotmatch '\A# CTExcel Campus Split\r?\n') { throw '规则模板标题无效。' }
+        if ($start -eq 0 -and $header -cnotmatch ('\A# CTExcel Campus Split\r?\n# Ghostdehole/routing-rules ' + $upstream.tag + '\r?\n')) {
+            throw '规则模板标题或上游版本无效。'
+        }
         if ($header -cmatch '\nrule-providers:\r?\n') { break }
     }
     if ($start -ge $TemplateBytes.Length) { throw '规则模板结构不完整。' }
     [pscustomobject]@{
         TemplateBytes=$TemplateBytes; Metadata=$info; SourceDate=$date; Published=$timestamp
+        SourcesDigest=('sha256:' + (Get-CTExcelDigest $SourceBytes)); SourcesLength=$SourceBytes.Length
         Run=$run; ArchiveDigest=$null; ArchiveLength=0
     }
 }
@@ -122,9 +137,20 @@ function Read-CTExcelArchive([byte[]]$Bytes, [string]$Release) {
 
 function Test-CTExcelNewer($Candidate, $Current) {
     if (-not $Current) { return $true }
-    # A new build may repackage the same upstream snapshot, never an older one.
-    $Candidate.Run -gt $Current.Run -and $Candidate.SourceDate -ge $Current.SourceDate -and
-        $Candidate.Published -ge $Current.Published
+    # A larger build number cannot override an older or conflicting upstream release.
+    $before = $Current.Metadata.upstream
+    $after = $Candidate.Metadata.upstream
+    if ($Candidate.Run -le $Current.Run -or $Candidate.SourceDate -lt $Current.SourceDate -or
+        $Candidate.Published -lt $Current.Published -or $after.release_id -lt $before.release_id) { return $false }
+    if ($after.tag -cne $before.tag) { return $after.release_id -gt $before.release_id }
+    # A rebuild can change the template or consume additional inputs. All shared
+    # upstream hashes, including the receipt and core checksums, must agree.
+    if ($after.commit -cne $before.commit) { return $false }
+    foreach ($entry in $before.sha256.PSObject.Properties) {
+        $other = $after.sha256.PSObject.Properties[$entry.Name]
+        if ($other -and $other.Value -cne $entry.Value) { return $false }
+    }
+    return $true
 }
 
 function Test-CTExcelAssetRedirect([uri]$Location) {
@@ -173,39 +199,53 @@ function Invoke-CTExcelRequest([string]$Url, [int]$Limit, [switch]$Asset) {
     } finally { $handler.Dispose() }
 }
 
+function Get-CTExcelAsset($Assets, [string]$BaseUrl, [string]$Name, [int]$Limit) {
+    $rows = @($Assets | Where-Object { $_.name -is [string] -and $_.name -eq $Name })
+    if ($rows.Count -ne 1) { throw "发布信息中缺少唯一的 $Name。" }
+    $asset = $rows[0]
+    if ($asset.name -cne $Name -or $asset.state -isnot [string] -or $asset.state -cne 'uploaded' -or
+        $asset.browser_download_url -isnot [string] -or $asset.browser_download_url -cne "$BaseUrl/$Name" -or
+        ($asset.size -isnot [int] -and $asset.size -isnot [long]) -or $asset.size -lt 1 -or $asset.size -gt $Limit -or
+        $asset.digest -isnot [string] -or $asset.digest -cnotmatch '\Asha256:[0-9a-f]{64}\z') { throw '发布文件信息不符合要求。' }
+    return $asset
+}
+
 function Get-CTExcelRelease($Current) {
     $repo = 'Ghostdehole/CTExcel-Campus-Split'
     $name = 'CTExcel-Campus-Split.zip'
     $release = ConvertFrom-CTExcelJson (Invoke-CTExcelRequest "https://api.github.com/repos/$repo/releases/latest" 4MB)
     $tag = $release.tag_name
     if ($release.draft -isnot [bool] -or $release.draft -or $release.prerelease -isnot [bool] -or $release.prerelease -or
+        $release.author.login -isnot [string] -or $release.author.login -cne 'github-actions[bot]' -or
         $tag -isnot [string] -or $tag -cnotmatch '\Asplit-[0-9]{12}-[0-9a-f]{12}-r[1-9][0-9]{0,17}\z' -or
         $release.assets -isnot [array]) { throw '发布信息不符合要求。' }
-    $archives = @($release.assets | Where-Object { $_.name -is [string] -and $_.name -eq $name })
-    if ($archives.Count -ne 1) { throw '发布信息中缺少唯一的主规则包。' }
-    $asset = $archives[0]
-    $url = "https://github.com/$repo/releases/download/$tag/$name"
-    if ($asset.name -isnot [string] -or $asset.name -cne $name -or $asset.state -isnot [string] -or $asset.state -cne 'uploaded' -or
-        $asset.browser_download_url -isnot [string] -or $asset.browser_download_url -cne $url -or
-        ($asset.size -isnot [int] -and $asset.size -isnot [long]) -or $asset.size -lt 1 -or $asset.size -gt 96MB -or
-        $asset.digest -isnot [string] -or $asset.digest -cnotmatch '\Asha256:[0-9a-f]{64}\z') { throw '发布文件信息不符合要求。' }
+    # The build publishes the same sources.json inside and outside the ZIP.
+    # The API already provides both digests, so no second asset transfer is needed.
+    $baseUrl = "https://github.com/$repo/releases/download/$tag"
+    $asset = Get-CTExcelAsset $release.assets $baseUrl $name 96MB
+    $document = Get-CTExcelAsset $release.assets $baseUrl 'sources.json' 4MB
     # Avoid paying for an unchanged or older archive, even for a bundled copy
     # that only has the verified template and no original ZIP fingerprint.
     $run = [long]$tag.Substring($tag.LastIndexOf('-r') + 2)
     $date = [datetime]::ParseExact($tag.Substring(6,12), 'yyyyMMddHHmm', [Globalization.CultureInfo]::InvariantCulture)
     if ($Current -and ($run -le $Current.Run -or $date -lt $Current.SourceDate)) {
-        if ($tag -cne $Current.Metadata.release -or ($Current.ArchiveDigest -and
+        if ($tag -cne $Current.Metadata.release -or $Current.SourcesDigest -cne $document.digest -or
+            $Current.SourcesLength -ne $document.size -or ($Current.ArchiveDigest -and
             ($Current.ArchiveDigest -cne $asset.digest -or $Current.ArchiveLength -ne $asset.size))) {
             Write-Warning '远端版本较旧或与同版本缓存不一致，已保留本地规则。'
         }
         return
     }
     Write-Warning ('即将下载约 {0:N2} MiB（{1:N0} 字节）的规则包。下载使用 Windows 当前系统出口，手机热点或漫游流量可能计费。' -f ($asset.size / 1MB),$asset.size)
-    $raw = Invoke-CTExcelRequest $url $asset.size -Asset
+    $raw = Invoke-CTExcelRequest "$baseUrl/$name" $asset.size -Asset
     if ($raw.Length -ne $asset.size -or $asset.digest -cne ('sha256:' + (Get-CTExcelDigest $raw))) {
         throw '下载的规则包长度或 SHA-256 不匹配。'
     }
-    [pscustomobject]@{ Bytes=$raw; Snapshot=(Read-CTExcelArchive $raw $tag) }
+    $snapshot = Read-CTExcelArchive $raw $tag
+    if ($snapshot.SourcesLength -ne $document.size -or $snapshot.SourcesDigest -cne $document.digest) {
+        throw '包内规则来源与正式发布清单不一致。'
+    }
+    [pscustomobject]@{ Bytes=$raw; Snapshot=$snapshot }
 }
 
 function Get-CTExcelCachedSnapshot([string]$Path, $Current, [switch]$ForUpdate) {
@@ -249,7 +289,7 @@ function Save-CTExcelRelease([string]$Path, $Package, $Current) {
         $best = Get-CTExcelCachedSnapshot $Path $Current -ForUpdate
         if (-not (Test-CTExcelNewer $Package.Snapshot $best)) {
             if ($Package.Snapshot.Metadata.release -cne $best.Metadata.release -or
-                $Package.Snapshot.Metadata.template.sha256 -cne $best.Metadata.template.sha256) {
+                $Package.Snapshot.SourcesDigest -cne $best.SourcesDigest) {
                 Write-Warning '下载版本较旧或与同版本本地规则冲突，已保留现有规则。'
             }
             return $best

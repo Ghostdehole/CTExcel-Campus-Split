@@ -45,3 +45,10 @@ class DirectoryTests(TestCase):
         self.select["options"][0]["current"] = "hotspot"
         with self.assertRaisesRegex(ValueError, "default"):
             inventory(self.meta, self.availability, {}, self.body, {})
+
+    def test_both_validity_boundaries_reach_the_offline_directory(self):
+        start, end = "2031-01-01T00:00:00Z", "2031-01-02T00:00:00Z"
+        self.select["options"][0].update(source_utc=start, expires=end)
+        data = inventory(self.meta, self.availability, {}, self.body, {})
+        for row in data["rows"][1:3]:
+            self.assertEqual((row[-1], row[10]), (start, end))

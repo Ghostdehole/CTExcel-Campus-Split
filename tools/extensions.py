@@ -62,11 +62,7 @@ def _index(raw):
         require(0 < len(raw[name]) <= 4 * MIB and digest(raw[name]) == receipt["sha256"][name],
                 "Changed " + name)
     _check_partition(receipt, "extensions", raw["extensions-SHA256SUMS"])
-    _check_document("extensions-index.json", raw["extensions-index.json"], receipt, {})
-    index = _json(raw["extensions-index.json"])
-    require(index["pinned"] == f"https://raw.githubusercontent.com/{REPO}/{refs['extensions']}/"
-            and index["archive"] == "clients.tar.gz" and index["source"] == "source.tar.gz",
-            "Wrong extension tag or archive")
+    index = _check_document("extensions-index.json", raw["extensions-index.json"], receipt, {})
     return index, receipt
 
 

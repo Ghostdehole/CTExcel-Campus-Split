@@ -22,6 +22,16 @@ INPUTS = {
 OUTPUTS = {"CTExcel-Campus-Split.zip", "source.zip", "sources.json", "SHA256SUMS"}
 
 
+def upstream_provenance(pin):
+    """Keep references usable when routing-rules retires the release attachments."""
+    repo = f"https://github.com/{UPSTREAM}"
+    return (f"上游 `{pin['tag']}` · [源码提交]({repo}/commit/{pin['commit']}) · "
+            f"[基础索引]({repo}/blob/{pin['feed']}/index.json) · "
+            f"[扩展索引]({repo}/blob/{pin['extensions']}/index.json)\n\n"
+            "上游旧发布可能转为草稿。复现时请用本版 `SHA256SUMS` 校验 `sources.json` 和 `source.zip`。"
+            "压缩包的 `source/upstream/` 保留本批输入，`source/guards/` 保留广告例外。")
+
+
 def _require(value, message):
     if not value:
         raise ValueError(message)
@@ -72,6 +82,10 @@ def _local(folder, run):
              and isinstance(hashes, dict) and hashes.keys() == INPUTS
              and all(isinstance(h, str) and SHA.fullmatch(h) for h in hashes.values())
              and hashes["SHA256SUMS"].startswith(tag[-12:]), "Invalid upstream provenance")
+    for key, prefix in (("feed", "feeds"), ("extensions", "extensions")):
+        ref = upstream.get(key)
+        _require(isinstance(ref, str) and re.fullmatch(prefix + "-" + tag[6:] + "-[0-9a-f]{16}", ref),
+                 "Invalid upstream index reference")
     release = f"split-{tag[6:]}-r{run}"
     _require(sources.get("release") == release, "Release does not belong to this build")
     return release, upstream, expected
@@ -199,9 +213,8 @@ def publish(folder):
     row = _find(tag, run)
     _guard(tag, revision, upstream)
     if row is None:
-        notes = ("Windows 用户请下载并完整解压 CTExcel-Campus-Split.zip，再运行 Generate.cmd。\n\n"
-                 f"[上游规则](https://github.com/{UPSTREAM}/releases/tag/{upstream['tag']})"
-                 " 的版本和文件摘要见 sources.json。下载文件可用 SHA256SUMS 核对。")
+        notes = ("Windows 用户请用 `SHA256SUMS` 校验 `CTExcel-Campus-Split.zip`，完整解压后运行 `Generate.cmd`。\n\n"
+                 + upstream_provenance(upstream))
         # The list endpoint may still omit a just-created draft. Bind this run
         # to the identity returned by POST, not a second lookup by tag.
         row = _json(_gh("api", "--method", "POST", "-f", f"tag_name={tag}",

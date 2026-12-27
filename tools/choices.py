@@ -10,6 +10,21 @@ from .release_rules import require
 
 VIA = {"direct": "campus", "default": "hotspot", "hy2": "hotspot", "reject": "reject"}
 INTERFACES = {"校园网": "campus", "CTExcel热点": "hotspot", "REJECT": "reject", "校园网内网": "campus"}
+TIMED = {"balanced-combined", "phishing-active", "gateway-threat-ipv4", "threat-mini", "threat-medium"}
+
+
+def validity_fields(key, record):
+    """Only the reviewed, reject-only feeds can expire or activate fallback groups."""
+    window = record.get("validity")
+    require(bool(window) == (key in TIMED), "Review changed protection window for " + key)
+    if not window:
+        return {}
+    fallback = ["global-pro", "cn-app-lite"] if key == "balanced-combined" else []
+    require(record["choices"] == ["reject"] and window.get("on_expiry") == fallback
+            and window.get("source_utc") and window.get("expires_utc"),
+            "Missing or unsupported protection window for " + key)
+    return {"source_utc": window["source_utc"], "expires": window["expires_utc"],
+            "fallback": ["ext:" + name for name in fallback]}
 
 
 def protect_exceptions(groups, labels, index):
@@ -113,11 +128,8 @@ def choices(core, groups, geo, extensions, index, slots):
             anchor = "dns-roaming"
         if key in index["platform_before_region"].values():
             anchor = "pfdomainscn"
-        data = {}
-        if record.get("validity"):
-            data["expires"] = record["validity"]["expires_utc"]
-            data["fallback"] = ["ext:" + x for x in record["validity"]["on_expiry"]]
-        add("ext:" + key, record["family"] + " · " + key, extensions[key], via, anchor, **data)
+        add("ext:" + key, record["family"] + " · " + key, extensions[key], via, anchor,
+            **validity_fields(key, record))
     for key, (family, title) in core["labels"].items():
         if key in LOCKED:
             continue
@@ -161,8 +173,8 @@ def choices(core, groups, geo, extensions, index, slots):
 def as_csv(selection):
     result = io.StringIO()
     writer = csv.writer(result)
-    writer.writerow(["规则 ID", "名称", "默认", "可选", "内联规则集", "到期时间 UTC"])
+    writer.writerow(["规则 ID", "名称", "默认", "可选", "内联规则集", "生效时间 UTC", "到期时间 UTC"])
     for row in selection["options"]:
         writer.writerow([row["id"], row["title"], row["current"], " / ".join(row["via"]),
-                         " ".join(row["parts"]), row.get("expires", "")])
+                         " ".join(row["parts"]), row.get("source_utc", ""), row.get("expires", "")])
     return result.getvalue().encode("utf-8-sig")

@@ -142,6 +142,7 @@ exit 0
 function Write-TestBundle {
     $text = @'
 # CTExcel Campus Split
+# Ghostdehole/routing-rules rules-202612252203-665b44bf4f3f
 proxies:
 # @interfaces@
 tun:
@@ -189,7 +190,10 @@ rule-providers:
     [IO.File]::WriteAllText($templatePath, $text, $utf8)
     $info = @{
         schema=1; format='ctexcel-inline-v1'; release="split-$release-r1"
-        upstream=@{ repo='Ghostdehole/routing-rules'; tag="rules-$release"; published_at='2026-12-26T13:09:34Z' }
+        upstream=@{
+            repo='Ghostdehole/routing-rules'; tag="rules-$release"; published_at='2026-12-26T13:09:34Z'
+            release_id=60; commit='a'*40; sha256=@{ SHA256SUMS='665b44bf4f3f'+('b'*52); 'release.json'='c'*64 }
+        }
         template=@{ bytes=[IO.FileInfo]::new($templatePath).Length; sha256=(Get-FileHash -LiteralPath $templatePath).Hash.ToLowerInvariant() }
         selection=@{
             plan=@(@{provider='local';route='校园网内网'},@{provider='cn';route='校园网'},

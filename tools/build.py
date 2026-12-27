@@ -15,7 +15,7 @@ from .check_notices import check_notices
 from .choices import as_csv, choices, protect_exceptions
 from .fetch_release import fetch_release
 from .project import ROOT
-from .publish import INPUTS
+from .publish import INPUTS, upstream_provenance
 from .reachability import reachability
 from .release_rules import decode, digest, read_order, read_pinned, require, unpack
 from .render import render
@@ -29,7 +29,7 @@ def coverage(meta, report):
     priority = report["choice_priority"]
     return f"""# 双线分流覆盖报告
 
-上游 [{meta['upstream']['tag']}](https://github.com/Ghostdehole/routing-rules/releases/tag/{meta['upstream']['tag']}) · {meta['release']}
+双线版本 `{meta['release']}` · {upstream_provenance(meta['upstream'])}
 
 | 项目 | 数量 |
 | --- | ---: |

@@ -225,6 +225,15 @@ function Test-SplitMatrix([string]$Body, $Facts, [string]$Left, [string]$Right) 
     }
     $resolveAt = $routes.IndexOf("  - RULE-SET,$privateSet,校园网内网`n", [StringComparison]::Ordinal)
     Assert-SplitProfile ($lastLiteral -gt 0 -and $resolveAt -gt $lastLiteral) 'Lookup before literal IP rules'
+    # No-resolve rules cannot catch an unknown name that resolves into a
+    # connected subnet. The lookup pass must precede the wider private set.
+    $endOfMain = [Math]::Max($lastLiteral, $routes.LastIndexOf('DST-PORT,'))
+    foreach ($cidr in ($bound + @('127.0.0.0/8','::1/128'))) {
+        $owner = if ($cidr -in $Facts.campus.localSubnets) { '校园网内网' } elseif ($cidr -in $Facts.roaming.localSubnets) { 'CTExcel热点本地' } else { 'DIRECT' }
+        $type = if ($cidr.Contains(':')) { 'IP-CIDR6' } else { 'IP-CIDR' }
+        $at = $routes.IndexOf("  - $type,$cidr,$owner`n", [StringComparison]::Ordinal)
+        Assert-SplitProfile ($at -gt $endOfMain -and $at -lt $resolveAt) "Resolved subnet priority $cidr"
+    }
     $catchAll = [regex]::Matches($routes, '(?m)^  - IP-CIDR6?,(?:0\.0\.0\.0|::)/0,[^\n]+$')
     if ($Right -eq '46') {
         Assert-SplitProfile ($catchAll.Count -eq 0) 'Unnecessary dual-stack rejection'

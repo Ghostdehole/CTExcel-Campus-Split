@@ -1,6 +1,5 @@
 """Read the checked SRS archive by content address. Never extract archive paths."""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -10,7 +9,7 @@ import tarfile
 from tempfile import TemporaryDirectory
 
 from .fetch_release import (MIB, PARTITIONS, REPO, SHA, _check_document, _check_partition,
-                            _json, _limit, _receipt)
+                            _json, _limit, _published, _receipt)
 
 ASSETS = {"router.tar.gz", "router-manifest.json", "manifest.json", "NOTICES.txt", "feed-NOTICES.txt"}
 EXTRA = {"PfTaboola", "ads-cn-extra", "reviewed-cn"}
@@ -42,7 +41,7 @@ def _read_pinned(folder, meta):
             and isinstance(sizes, dict) and isinstance(hashes, dict) and sizes.keys() == hashes.keys()
             and ASSETS | set(PARTITIONS.values()) | {"release.json"} <= sizes.keys(),
             "Incomplete routing-rules release")
-    datetime.strptime(meta["published_at"], "%Y-%m-%dT%H:%M:%SZ")
+    _published(meta["published_at"])
 
     def read(name):
         file = folder / name
@@ -66,15 +65,18 @@ def _read_pinned(folder, meta):
     for part, name in PARTITIONS.items():
         files[name] = read(name)
         _check_partition(receipt, part, files[name])
+    documents = {}
     for name in sorted(selected - files.keys()):
         files[name] = read(name)
-        _check_document(name, files[name], receipt, sizes)
-    manifest = _json(files["router-manifest.json"])
+        doc = _check_document(name, files[name], receipt, sizes)
+        if doc is not None:
+            documents[name] = doc
+    manifest = documents["router-manifest.json"]
     native = manifest["native"]
     detail = dict(manifest["router"], _selectors=native["selectors"],
                   _selectors_sha256=native["selectors_sha256"])
-    if "extensions-index.json" in files:
-        detail["_policy_sha256"] = _json(files["extensions-index.json"])["core"]["policy_sha256"]
+    if "extensions-index.json" in documents:
+        detail["_policy_sha256"] = documents["extensions-index.json"]["core"]["policy_sha256"]
     return files, detail
 
 

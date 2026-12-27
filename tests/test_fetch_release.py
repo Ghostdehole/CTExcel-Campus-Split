@@ -29,8 +29,9 @@ def snapshot(fault=None):
     def seal(group):
         group["SHA256SUMS"] = "".join(f"{digest(v)}  {n}\n" for n, v in sorted(group.items())).encode()
 
-    core = {n: n.encode() for n in ("NOTICES.txt", "policy.json", "catalog.json",
-                                    "geosite.dat", "geoip.dat", "platform-coverage.json")}
+    passwall = ("geosite.dat", "geoip.dat", "cn-supplement.srs", "education-direct.srs",
+                "ads.srs", "policy.json", "catalog.json")
+    core = {n: n.encode() for n in ("NOTICES.txt", "platform-coverage.json", *passwall)}
     core["manifest.json"] = encode({
         "schema": 1, "upstream_geosite": "202612252203",
         "build": {"commit": "f"*40 if fault == "core-commit" else "a"*40},
@@ -41,10 +42,13 @@ def snapshot(fault=None):
     archive = b"archive"
     binding = {"asset": "router.tar.gz", "bytes": len(archive), "sha256": digest(archive)}
     router = {"schema": 2, "canonical_tag": tag if fault != "router" else "old", "router": binding,
-              "native": {"selectors": 1, "selectors_sha256": "f"*64}}
+              "native": {"selectors": 1, "selectors_sha256": "f"*64},
+              "passwall": {n: {"sha256": digest(core[n]), "bytes": len(core[n]),
+                               "url": f"{release.WEB}/{tag}/{n}"} for n in passwall}}
     if fault == "router-reference":
-        router["passwall"] = {"policy.json": {"sha256": "f"*64, "bytes": len(core["policy.json"]),
-                                             "url": f"{release.WEB}/{tag}/policy.json"}}
+        router["passwall"]["policy.json"]["sha256"] = "f"*64
+    if fault == "router-incomplete":
+        del router["passwall"]["ads.srs"]
     feed = {"NOTICES.txt": b"feed notices", "coverage.json": b"{}", "router.tar.gz": archive,
             "router-manifest.json": encode(router), "platform-coverage.json": core["platform-coverage.json"]}
     seal(feed)
@@ -52,6 +56,7 @@ def snapshot(fault=None):
     feed_sum = digest(feed["SHA256SUMS"])
     feed_tag = "feeds-"+tag[6:]+"-"+digest(("1"*64 + feed_sum).encode())[:16]
     index = {"scope": "sidecar", "schema": 1, "enabled": False, "source_commit": "a"*40,
+             "source": "source.tar.gz", "archive": "clients.tar.gz",
              "core": {"canonical_tag": tag, "feed_tag": "old" if fault == "index-feed" else feed_tag,
                       "client_checksums_sha256": "1"*64, "data_checksums_sha256": feed_sum,
                       "policy_sha256": "2"*64},
@@ -61,6 +66,9 @@ def snapshot(fault=None):
     body = json.dumps(index, sort_keys=True, separators=(",", ":")).encode()
     ext_tag = "extensions-"+tag[6:]+"-"+digest(body)[:16]
     index["tag"] = ext_tag
+    index["pinned"] = f"https://raw.githubusercontent.com/{release.REPO}/{ext_tag}/"
+    if fault == "index-pinned":
+        index["pinned"] = f"https://raw.githubusercontent.com/{release.REPO}/main/"
     if fault == "index-identity":
         index["changed"] = True
     side["index.json"] = encode(index)
@@ -82,6 +90,8 @@ def snapshot(fault=None):
         refs[fault] = "9"*40
     if fault == "mapping":
         files["feed"]["NOTICES.txt"] = "NOTICES.txt"
+    if fault == "moved-archive":
+        files["feed"]["clients.tar.gz"] = files["extensions"].pop("clients.tar.gz")
     hashes = {k:digest(v) for k, v in blobs.items()}
     blobs["release.json"] = encode({"schema":1, "refs":refs, "files":files, "sha256":hashes})
     assets = [{"id":i, "name":n, "state":"uploaded", "size":len(v), "digest":"sha256:"+digest(v),
@@ -134,13 +144,48 @@ class ReleaseTests(TestCase):
                 release_rules.read_pinned(folder, meta)
 
     def test_rejects_self_consistent_checksums_with_stale_internal_manifests(self):
-        for fault in ("core-commit", "index-feed", "index-archive", "index-identity", "router-reference"):
-            _, _, content = snapshot(fault)
+        for fault in ("core-commit", "index-feed", "index-archive", "index-identity", "index-pinned",
+                      "router-reference", "router-incomplete"):
+            meta, _, content = snapshot(fault)
             with self.subTest(fault=fault), TemporaryDirectory() as tmp, patch.object(
-                    release, "_get", side_effect=lambda url, *a, **kw: content[url]):
+                    release, "_get", side_effect=lambda url, *a, **kw: content[url]) as get:
                 with self.assertRaisesRegex(ValueError, "different release"):
-                    release.fetch_release(Path(tmp)/"batch", release_rules.ASSETS | {"extensions-index.json"})
+                    release.fetch_release(Path(tmp)/"batch", release_rules.ASSETS | {"extensions-index.json", "clients.tar.gz"})
+                archives = {a["url"] for a in meta["assets"] if a["name"].endswith(".tar.gz")}
+                self.assertFalse(archives & {call.args[0] for call in get.call_args_list})
                 self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_release_times_match_the_windows_reader_even_when_rebuilding_offline(self):
+        meta, _, content = snapshot()
+        with TemporaryDirectory() as tmp, patch.object(release, "_get",
+                side_effect=lambda url, *a, **kw: content[url]):
+            target = Path(tmp) / "batch"
+            pin = release.fetch_release(target, release_rules.ASSETS)
+            for stamp in ("2026-12-26T3:9:4Z", "2026-14-26T13:09:34Z", "2026-12-26t13:09:34z"):
+                with self.subTest(stamp=stamp), self.assertRaises(ValueError):
+                    release._assets({**meta, "published_at": stamp})
+                with self.subTest(pinned=stamp), self.assertRaises(ValueError):
+                    release_rules.read_pinned(target, {**pin, "published_at": stamp})
+            invalid = meta["tag_name"].replace("202612252203", "202602302203")
+            for row in meta["assets"]:
+                row["browser_download_url"] = f"{release.WEB}/{invalid}/{row['name']}"
+            with self.assertRaises(ValueError):
+                release._assets({**meta, "tag_name": invalid})
+
+    def test_rejects_reassigned_extension_archive_even_with_the_same_public_name(self):
+        meta, blobs, _ = snapshot("moved-archive")
+        with self.assertRaises(ValueError):
+            release._receipt(blobs["release.json"], meta["tag_name"], meta["target_commitish"])
+
+    def test_rejects_oversized_inputs_before_starting_any_download(self):
+        meta, _, _ = snapshot()
+        row = next(a for a in meta["assets"] if a["name"] == "source.tar.gz")
+        row["size"] = (32 << 20) + 1
+        with TemporaryDirectory() as tmp, patch.object(release, "_get", return_value=encode(meta)) as get:
+            with self.assertRaises(ValueError):
+                release.fetch_release(Path(tmp) / "batch", {"source.tar.gz"})
+            self.assertEqual(get.call_count, 1)
+            self.assertFalse(list(Path(tmp).iterdir()))
 
     def test_fetches_one_release_and_only_selected_data(self):
         meta, blobs, content = snapshot()

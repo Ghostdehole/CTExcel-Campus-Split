@@ -15,6 +15,18 @@ function Show-CTExcelRules {
     foreach ($option in $found) { Write-CTExcelCoverageWarning $option }
 }
 
+function Get-CTExcelBoundaryUtc($Value) {
+    # Windows PowerShell may deserialize a UTC timestamp into a DateTime.
+    # Reject timezone-free strings rather than guessing the machine's timezone.
+    if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
+    if ($Value -is [DateTimeOffset]) { return $Value.UtcDateTime }
+    if ($Value -isnot [string] -or $Value -cnotmatch '\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,7})?Z\z') { return }
+    $stamp = [DateTimeOffset]::MinValue
+    if ([DateTimeOffset]::TryParse($Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$stamp)) {
+        return $stamp.UtcDateTime
+    }
+}
+
 function Select-CTExcelProfile {
     [CmdletBinding()]
     param([string]$Template, $Selection, [string]$Rules, [switch]$ActiveOnly,
@@ -53,32 +65,43 @@ function Select-CTExcelProfile {
             throw "同一服务选择了不同出口，请只设置其中一项。$($pair -join ' / ')"
         }
     }
+    $instant = $Now.ToUniversalTime()
+    $timed = 'ext:phishing-active','ext:gateway-threat-ipv4','ext:threat-mini','ext:threat-medium','ext:balanced-combined'
     foreach ($key in @($pick.Keys)) {
         $entry = $available[$key]
         Write-CTExcelCoverageWarning $entry
-        if (-not $entry.expires) { continue }
-        $until = if ($entry.expires -is [datetime]) {
-            [DateTimeOffset]::new($entry.expires)
+        if ($key -notin $timed -and -not $entry.expires -and -not $entry.source_utc) { continue }
+        $start = Get-CTExcelBoundaryUtc $entry.source_utc
+        $until = Get-CTExcelBoundaryUtc $entry.expires
+        if (-not $start -or -not $until -or $start -ge $until) {
+            $reason = '缺少有效的起止时间，请更新规则包'
+        } elseif ($instant -lt $start) {
+            $reason = "尚未生效，请检查系统时间"
+        } elseif ($instant -ge $until) {
+            $reason = '已过期'
         } else {
-            [DateTimeOffset]::Parse([string]$entry.expires, [Globalization.CultureInfo]::InvariantCulture)
-        }
-        if ($until.UtcDateTime -gt $Now.ToUniversalTime()) {
-            Write-Warning ("{0} 有效期至 {1:u}，静态 YAML 不会自行过期。请及时更新、重新生成和导入。" -f $key,$until.UtcDateTime)
+            Write-Warning ("{0} 有效期为 {1:u} 至 {2:u}，静态 YAML 不会自行过期。请及时更新、重新生成和导入。" -f $key,$start,$until)
             continue
         }
         $pick.Remove($key)
         $after = @($entry.fallback | Where-Object { $_ })
+        $expected = if ($key -eq 'ext:balanced-combined') { 'ext:global-pro,ext:cn-app-lite' } else { '' }
+        if (($after -join ',') -cne $expected) { throw '不支持当前有效期回退策略。' }
         foreach ($fallback in $after) {
-            if ($fallback -notin 'ext:global-pro','ext:cn-app-lite' -or -not $available.ContainsKey($fallback)) {
+            if (-not $available.ContainsKey($fallback) -or 'reject' -notin $available[$fallback].via) {
                 throw '不支持当前有效期回退策略。'
             }
             $pick[$fallback] = 'reject'
         }
-        Write-Warning "$key 已过期，已跳过。保留的替代组 $($after -join ' ')"
+        $replacement = if ($after.Count) { "改用 $($after -join ' ')。" } else { '' }
+        Write-Warning "$key $reason，已跳过。$replacement"
     }
 
     $ip = @{}
     foreach ($key in $Selection.ip) { $ip[$key] = $true }
+    # These opt-ins precede their real-IP platform rules. The bundle tests
+    # check that every domain still belongs to GitHub or GitHub Copilot.
+    $realNames = 'geosite-github','geosite-github-copilot','ext:dev-github','ext:ai-copilot'
     $changed = @{}
     $before = @{}
     foreach ($entry in $Selection.options) {
@@ -88,7 +111,11 @@ function Select-CTExcelProfile {
             if ($part -cnotmatch '^[a-z0-9_-]+$') { throw '规则集名称不合法。' }
             if ($entry.anchor) {
                 if (-not $before.ContainsKey($entry.anchor)) { $before[$entry.anchor] = [Collections.Generic.List[object]]::new() }
-                $before[$entry.anchor].Add([pscustomobject]@{ provider=$part; route=$route; lookup=($entry.id -like 'geoip-*' -or $entry.id -eq 'extra:cn-bgp-agreement'); real=($route -eq 'REJECT') })
+                $before[$entry.anchor].Add([pscustomobject]@{
+                    provider=$part; route=$route
+                    lookup=($entry.id -like 'geoip-*' -or $entry.id -eq 'extra:cn-bgp-agreement')
+                    real=($route -eq 'REJECT' -or $entry.id -in $realNames)
+                })
             } else {
                 $changed[$part] = $route
             }
@@ -112,6 +139,10 @@ function Select-CTExcelProfile {
     $boundary = $Template.IndexOf("rule-providers:", [StringComparison]::Ordinal)
     if ($boundary -lt 1 -or $Template[$boundary-1] -ne [char]10) { throw '缺少完整的内联规则。' }
     $head = $Template.Substring(0, $boundary)
+    # Normalize only the header. Preserve the selected inline payloads byte
+    # for byte, including the original Windows or Unix line endings.
+    $lineEnd = if ($head.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $head = $head.Replace("`r`n", "`n")
     $used = @{}
     $anchors = @{}
     $dns = [Collections.Generic.List[string]]::new()
@@ -164,14 +195,15 @@ function Select-CTExcelProfile {
     $head = Set-CTExcelSection '  nameserver-policy:' ([char]10 + 'sniffer:') $dns
     $head = Set-CTExcelSection '# @local@' '# @unsupported@' $initial
     $head = Set-CTExcelSection '  # 未知域名最后才按真实 IP 判断归属。' '  - MATCH,CTExcel热点' $late
+    if ($lineEnd -eq "`r`n") { $head = $head.Replace("`n", $lineEnd) }
     if (-not $ActiveOnly) { return $head + $Template.Substring($boundary) }
 
-    $matchesList = [regex]::Matches($Template, '(?m)^  ([a-z0-9_-]+):$')
+    $matchesList = [regex]::new('(?m)^  ([a-z0-9_-]+):\r?$').Matches($Template, $boundary)
     $out = [Text.StringBuilder]::new($head)
-    [void]$out.Append('rule-providers:').Append([char]10)
+    [void]$out.Append('rule-providers:').Append($lineEnd)
     for ($i = 0; $i -lt $matchesList.Count; $i++) {
         $match = $matchesList[$i]
-        if ($match.Index -lt $boundary -or -not $used.ContainsKey($match.Groups[1].Value)) { continue }
+        if (-not $used.ContainsKey($match.Groups[1].Value)) { continue }
         $end = if ($i+1 -lt $matchesList.Count) { $matchesList[$i+1].Index } else { $Template.Length }
         [void]$out.Append($Template.Substring($match.Index,$end-$match.Index))
         $used.Remove($match.Groups[1].Value)

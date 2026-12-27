@@ -12,7 +12,7 @@ https://github.com/Ghostdehole/CTExcel-Campus-Split/releases/latest
 1. 先记下原订阅、规则模式、TUN、IPv6 和 DNS 覆写的状态，保留能用的旧配置。
 2. 双击 Check-Links.cmd。核对显示的两张网卡。它检查本机默认路由和地址，无法判定网络资费。
 3. 双击 Generate.cmd，在当前目录生成 Dual-Uplink-电脑名.yaml，含完整规则目录。
-   导入慢时可用 Generate-Active.cmd，只去掉没被当前配置引用的规则集。
+   导入慢时可用 Generate-Active.cmd，只去掉没被当前配置引用的规则集。两种生成方式都支持 CRLF 和 LF 模板。
    两个入口都使用上述文件名。要保留两个版本，请分别指定不同的 -OutputPath。
 4. 在 Clash Verge Rev 的「订阅」页导入并选中新 YAML。使用规则模式，开启 TUN 和 IPv6，
    关闭 DNS 覆写。核对自动路由和严格路由已开启，自动检测出口接口已关闭。
@@ -27,6 +27,8 @@ https://github.com/Ghostdehole/CTExcel-Campus-Split/releases/latest
 
 三、控制漫游开销
 未知域名先用热点 DNS 解析，最终未匹配流量走热点。大下载前先核对当前连接。
+直接访问热点本地地址，或未匹配域名解析到热点本地网段时，都优先用热点本地接口。
+启用 GitHub 或 GitHub Copilot 的专用 GeoSite 和扩展选项时，仍返回真实地址。
 需要省流时，查看 Choices.metered.txt 并另存为 UTF-8 编码的 Choices.txt。
 已存在 Choices.txt 时请按需合并，避免同一 ID 重复。国际服匹配、国际下载和大陆 CDN 可能不同。
 双击正式包里的 data/catalog.html，可按名称、ID 或命中样本查全部内联规则集，
@@ -40,8 +42,10 @@ Tracker 与 PCDN 域名规则不能识别所有对端和共享 CDN。节省流�
 
 四、更新和回退
 普通生成不下载规则。需要新数据时，在合适的网络下运行 Update-Rules.cmd。
-工具只读取已验证压缩包里的规则数据并缓存到 .rules-cache，下载失败保留可用旧版。
-已导入的 YAML 不会自行变化，含时效防护的规则也只在生成时检查过期状态。
+工具用单独发布的 sources.json 摘要核对包内清单，把正式包缓存到 .rules-cache，只读取其中的规则数据。
+同一上游标签的来源冲突、版本倒退或下载校验失败时，保留已校验的本地规则。
+生成时按系统时间检查限时防护。尚未生效、已到期或旧缓存缺少起止时间时，
+独立防护会跳过，组合包改用 PRO 和秋风。请核对时钟后更新、重新生成并导入。已导入的 YAML 不会自行变化。
 若用了源码包，首次请运行 Update-Rules.cmd。更新离线网页或脚本请下载新正式包，解压后带回自选项。
 改名、换热点或网段、改变 IPv4/IPv6 可用性或 DNS 后请重新检查、生成、导入。
 断线或出口不符时先暂停大流量传输，切回原订阅及原有网络开关。无需修改路由器。

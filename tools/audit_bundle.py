@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 from .bundle import APP, dumps, public_code
 from .catalog_page import directory
-from .choices import as_csv
+from .choices import TIMED, as_csv, validity_fields
 from .publish import _local
 from .release_rules import digest, require
 
@@ -69,6 +69,18 @@ def _providers(app, metadata):
     require(app.read("data/catalog.csv") == as_csv(selection), "Catalog and selection metadata differ")
 
 
+def _windows(selection, index):
+    """Bind both UTC boundaries and the fallback to the same archived release."""
+    groups = index["groups"]
+    require(TIMED <= groups.keys(), "Missing time-limited protections")
+    expected = {"ext:" + key: validity_fields(key, record) for key, record in groups.items()
+                if key in TIMED or record.get("validity")}
+    fields = {"source_utc", "expires", "fallback"}
+    rows = [row for row in selection["options"] if row["id"] in expected or fields & row.keys()]
+    actual = {row["id"]: {k: row[k] for k in fields & row.keys()} for row in rows}
+    require(len(rows) == len(actual) and actual == expected, "Changed protection windows or fallback")
+
+
 def audit(folder, run):
     tag, pin, _ = _local(folder, str(run))
     metadata = json.loads((folder / "sources.json").read_bytes())
@@ -101,6 +113,7 @@ def audit(folder, run):
             else:
                 require(tag in value.decode("utf-8"), "Wrong release in coverage report")
         _providers(app, metadata)
+        _windows(metadata["selection"], json.loads(source.read("source/upstream/extensions-index.json")))
         inventory = json.loads(app.read("data/checks.json"))["availability"]
         witnesses = json.loads(app.read("data/reachability.json"))["witnesses"]
         require(app.read("data/catalog.html") == directory(metadata, inventory, witnesses, app.read("data/rules.template")),
