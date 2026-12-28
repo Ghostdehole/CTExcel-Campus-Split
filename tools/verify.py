@@ -18,6 +18,16 @@ ROUTE = {"校园网": "campus", "校园网内网": "campus", "CTExcel热点": "r
 DNS = {"校园网": "campus_public", "校园网内网": "campus_internal",
        "CTExcel热点": "roaming", "REJECT": "blocked"}
 DIRECTIONS = {"direct": "campus", "proxy": "roaming", "observe": "observe"}
+# routing_rules/checks/route_dns_consistency.py::CRITICAL at the revision pinned
+# in tests/services.json. A fallback through the same interface is insufficient.
+CRITICAL = frozenset("""
+    connectivitycheck.gstatic.com connectivitycheck.android.com mtalk.google.com
+    chatgpt.com api.openai.com claude.ai gemini.google.com www.perplexity.ai grok.com
+    api.githubcopilot.com github.com www.youtube.com www.netflix.com www.tiktok.com
+    api.telegram.org gateway.discord.gg web.whatsapp.com chat.signal.org line.me
+    account.apple.com idmsa.apple.com iforgot.apple.com setup.icloud.com accounts.google.com
+    login.microsoftonline.com auth.openai.com api.github.com challenges.cloudflare.com
+""".split())
 HOST = re.compile(r"[a-z0-9_-]{1,63}(?:\.[a-z0-9_-]{1,63})*")
 
 
@@ -234,13 +244,17 @@ def verify(template: str, groups: dict, instructions: list) -> dict:
                               decisions=len(data["decisions"]), boundaries=len(data["boundaries"]))
     services = json.loads((TESTS / "services.json").read_bytes())
     sample = {host: (target, None) for key, target in DIRECTIONS.items() for host in services[key]}
-    require(len(sample) == sum(len(services[k]) for k in DIRECTIONS) >= 667,
+    require(len(sample) == sum(len(services[k]) for k in DIRECTIONS) >= 682,
             "Incomplete or duplicated service cases")
     report["services"] = _replay(program, sample)
     rows = json.loads((TESTS / "cases.json").read_bytes())
     resolvers = {"campus": "campus_public", "internal": "campus_internal", "roaming": "roaming"}
     cases = {r["host"]: (r["route"], "blocked" if r["route"] == "reject" else resolvers[r["dns"]])
              for r in rows}
-    require(len(cases) == len(rows) >= 136, "Incomplete or duplicated focused cases")
+    require(len(cases) == len(rows) >= 137, "Incomplete or duplicated focused cases")
     report["cases"] = _replay(program, cases)
+    require(len(CRITICAL) == 28 and CRITICAL <= cases.keys() | sample.keys(),
+            "Missing critical public service fixture")
+    report["critical"] = _replay(program, {host: ("roaming", "roaming") for host in sorted(CRITICAL)},
+                                 explicit=True)
     return report

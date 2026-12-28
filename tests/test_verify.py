@@ -4,7 +4,7 @@ import json
 from unittest import TestCase
 
 from tools.render import render
-from tools.verify import TESTS, _lookup, _parse, _regional, _replay
+from tools.verify import CRITICAL, TESTS, _lookup, _parse, _regional, _replay
 
 
 class ReplayTests(TestCase):
@@ -72,6 +72,17 @@ class ReplayTests(TestCase):
         self.assertEqual(len(sample), 929)
         self.assertEqual(sample["drivers.amd.com"][0], "campus")
         self.assertEqual(sample["regional-test.drivers.amd.com"][0], "roaming")
+
+    def test_critical_hosts_have_public_witnesses_and_reject_fallback(self):
+        cases = json.loads((TESTS / "cases.json").read_bytes())
+        services = json.loads((TESTS / "services.json").read_bytes())
+        roaming = {r["host"] for r in cases if r["route"] == "roaming" and r["dns"] == "roaming"}
+        self.assertEqual(len(CRITICAL), 28)
+        self.assertFalse(CRITICAL - roaming - set(services["proxy"]))
+        self.assertIn("www.perplexity.ai", CRITICAL)
+        self.assertIn("account.apple.com", CRITICAL)
+        with self.assertRaisesRegex(ValueError, "www.perplexity.ai"):
+            _replay(self.program, {h: ("roaming", "roaming") for h in CRITICAL}, explicit=True)
 
     def test_fallback_is_visible_and_observe_cannot_be_rejected(self):
         sample = {"other.test": ("roaming", "roaming"), "item43.test": ("observe", None)}

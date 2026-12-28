@@ -37,6 +37,9 @@ def archive(files, fault=None):
 def fixture(fault=None):
     """Reseal the outer receipt even for inconsistent inner metadata."""
     clients, binary, guards, groups, providers, order = {"NOTICES.txt": b"license"}, {}, {}, {}, {}, []
+    typed = (fault or "").startswith("shared-exact")
+    edited = typed or fault in ("shared-edited", "shared-wrong-edit", "shared-wrong-shard", "shared-wrong-child")
+    edited_sid = "global-pro-plus-001" if typed else "global-pro-002"
 
     def record(store, path, blob):
         store[path] = blob
@@ -52,7 +55,8 @@ def fixture(fault=None):
         obj = {"id": sid, "part": "ranges" if network else "names", "count": 1, "files": files}
         if guard:
             kind = "domain_suffix" if fault == "wildcard" else "domain"
-            doc = {"version": 3, "rules": [{kind: [sid + ".example"]}]}
+            host = f"docs.{edited_sid}.example" if edited and sid == "ad-guard-world" else sid + ".example"
+            doc = {"version": 3, "rules": [{kind: [host]}]}
             files["sing-box"] = record(guards, f"sing-box/{sid}.json", encode(doc))
         else:
             rule = "IP-CIDR,192.0.2.0/24" if network else f"DOMAIN-SUFFIX,{sid}.example"
@@ -95,7 +99,99 @@ def fixture(fault=None):
     elif fault == "clock":
         window["expires_utc"] = window["source_utc"]
     clients["validity.json"] = encode({} if fault == "validity" else {"balanced-combined": window})
-    clients["selections.json"] = encode({**sel, "order": order})
+    selection = {**sel, "order": order}
+    if fault == "legacy-dangling":
+        selection["snippets"] = {"global-pro": ["RULE-SET,shared/classical/global-pro-001.list,REJECT"]}
+    elif fault == "legacy-alias":
+        refs = combined["shards"][0]["archive"]
+        refs["mihomo"] = {**refs["classical"], "sha256": "f" * 64}
+    if fault and fault.startswith("shared-"):
+        selection.update(positive_ad_files={}, snippets={"network": ["RULE-SET,classical/network-001.list,REJECT"]})
+        report = dict(scope="advertising only", hosts=2,
+                      profiles={key: dict(removed=[], suffix_losses=0) for key in ext.AD_GROUPS})
+        for key in ext.AD_GROUPS:
+            rules = []
+            for part in groups[key]["shards"]:
+                sid, refs = part["id"], part["archive"]
+                refs["mihomo"] = refs["classical"]
+                for fmt, suffix in (("egern", "yaml"), ("quantumult-x", "list"), ("v2ray-routing", "json")):
+                    refs[fmt] = record(clients, f"{fmt}/{sid}.{suffix}", (fmt + sid).encode())
+                if sid == "global-pro-001":
+                    if fault == "shared-alias":
+                        refs["egern"] = refs["classical"]
+                    elif fault == "shared-unknown":
+                        refs["other"] = record(clients, "extra.bin", b"other")
+                    elif fault == "shared-format":
+                        refs.pop("mihomo")
+                    elif fault == "shared-ref":
+                        refs["egern"]["sha256"] = "f" * 64
+                    elif fault == "shared-size":
+                        refs["egern"]["bytes"] += 1
+                paths = {fmt: "shared/" + ref["path"] for fmt, ref in refs.items()}
+                selection["positive_ad_files"][sid] = paths
+                rules.append("RULE-SET," + paths["classical"] + ",REJECT")
+                for path in paths.values():
+                    clients[path] = clients[path.removeprefix("shared/")]
+            selection["snippets"][key] = rules
+            clients[f"examples/{key}.conf"] = ("# Opt-in only\n" + "\n".join(rules) + "\n").encode()
+        if fault == "shared-hosts":
+            report["hosts"] += 1
+        elif fault == "shared-profile":
+            report["profiles"].pop("cn-app-lite")
+        elif fault == "shared-loss":
+            report["profiles"]["cn-app-lite"]["suffix_losses"] = 1
+        elif edited:
+            sid, host = edited_sid, edited_sid + ".example"
+            child = "ads." + host
+            row = dict(shard=sid, kind="domain_suffix", value=host, includes_children=True,
+                       apex_retained=True, preserved_children=[child])
+            report["profiles"][sid.rsplit("-", 1)[0]] = dict(removed=[row], suffix_losses=1)
+            for path in set(selection["positive_ad_files"][sid].values()):
+                clients[path] = clients[path].replace(sid.encode(), child.encode())
+            rules = [f"DOMAIN,{host}", f"DOMAIN-SUFFIX,{child}"]
+            if typed:
+                exact = "pixel.other.example" if fault == "shared-exact-outside" else "pixel." + host
+                row["preserved_exact_children"] = [exact]
+                if fault == "shared-exact-duplicate":
+                    row["preserved_exact_children"].append(exact)
+                elif fault == "shared-exact-type":
+                    row["preserved_exact_children"] = exact
+                if fault != "shared-exact-dropped":
+                    kind = "DOMAIN-SUFFIX" if fault == "shared-exact-expanded" else "DOMAIN"
+                    rules.append(f"{kind},{exact}")
+            clients[f"shared/classical/{sid}.list"] = ("\n".join(sorted(rules)) + "\n").encode()
+            clients[f"shared/classical-yaml/{sid}.yaml"] = (
+                "payload:\n" + "".join(f'  - "{r}"\n' for r in sorted(rules))).encode()
+            if fault == "shared-wrong-edit":
+                clients[f"shared/classical/{sid}.list"] = b"DOMAIN,other.example\n"
+            elif fault == "shared-wrong-shard":
+                row["shard"] = "cn-app-lite-001"
+            elif fault == "shared-wrong-child":
+                row["preserved_children"] = ["ads.other.example"]
+        clients["ad-exceptions.json"] = encode(report)
+        if fault == "shared-orphan":
+            clients["shared/classical/extra.list"] = b"extra"
+        elif fault == "shared-missing":
+            clients.pop("shared/classical/global-pro-002.list")
+        elif fault == "shared-legacy":
+            selection.pop("positive_ad_files")
+        elif fault == "shared-scope":
+            selection["positive_ad_files"].pop("global-pro-002")
+        elif fault == "shared-no-report":
+            clients.pop("ad-exceptions.json")
+        elif fault == "shared-raw":
+            selection["snippets"]["global-pro"][0] = "RULE-SET,classical/global-pro-001.list,REJECT"
+        elif fault == "shared-example":
+            clients["examples/global-pro.conf"] = b"RULE-SET,classical/global-pro-001.list,REJECT\n"
+        elif fault == "shared-empty":
+            clients["shared/classical/global-pro-001.list"] = b""
+        elif fault == "shared-changed":
+            clients["shared/classical/global-pro-001.list"] = b"DOMAIN,wrong.example\n"
+        elif fault == "shared-report":
+            clients["ad-exceptions.json"] = b"{}"
+        elif fault == "shared-case":
+            clients["SHARED/classical/global-pro-001.list"] = b"other"
+    clients["selections.json"] = encode(selection)
     clients["mrs-providers.yaml"] = encode({"rule-providers": providers})
     core = {k: k for k in ("manifest.json", "policy.json", "catalog.json", "geosite.dat", "geoip.dat",
                            "NOTICES.txt", "SHA256SUMS")}
@@ -130,6 +226,67 @@ def fixture(fault=None):
 
 
 class ExtensionTests(TestCase):
+    def test_positive_files_preserve_exact_guards_and_shard_selection(self):
+        def inventory(fault):
+            raw, guards, _ = fixture(fault)
+            return ext.inventory({**raw, **guards})
+
+        regular, old = inventory(None)
+        new, report = inventory("shared-good")
+        self.assertEqual(new, regular)
+        self.assertEqual(report["guards"], old["guards"])
+        for case in ("orphan", "missing", "legacy", "scope", "no-report", "raw"):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                inventory("shared-" + case)
+
+    def test_resealed_shared_metadata_and_assets(self):
+        for case in ("alias", "unknown", "format", "ref", "size", "example", "empty", "changed",
+                     "report", "hosts", "profile", "loss", "case", "wrong-edit", "wrong-shard", "wrong-child"):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                ext.inventory(fixture("shared-" + case)[0])
+        for case in ("legacy-dangling", "legacy-alias"):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                ext.inventory(fixture(case)[0])
+
+    def test_positive_suffix_loss_keeps_original_ct_rule_and_exact_guard(self):
+        raw, guards, _ = fixture("shared-edited")
+        providers, _ = ext.to_inline({**raw, **guards})
+        self.assertEqual(providers["ext-global-pro-002"]["payload"], ["+.global-pro-002.example"])
+        self.assertEqual(providers["ext-ad-guard-world"]["payload"], ["docs.global-pro-002.example"])
+
+    def test_preserved_exact_children_stay_exact_in_shared_lists(self):
+        raw, guards, _ = fixture("shared-exact")
+        providers, _ = ext.to_inline({**raw, **guards})
+        self.assertEqual(providers["ext-global-pro-plus-001"]["payload"], ["+.global-pro-plus-001.example"])
+        for case in ("expanded", "dropped", "outside", "duplicate", "type"):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                ext.inventory(fixture("shared-exact-" + case)[0])
+
+    def test_exact_removal_cannot_authorize_any_descendant(self):
+        group = {"shards": [{"id": "one"}]}
+        base = {"shard": "one", "kind": "domain", "value": "origin.example",
+                "includes_children": False, "apex_retained": False, "preserved_children": []}
+        profile = {"suffix_losses": 0, "removed": [base]}
+        self.assertEqual(ext._ad_changes(group, profile)["one"][("domain", "origin.example")], base)
+        for key in ("preserved_children", "preserved_exact_children"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "Invalid ad exception detail"):
+                ext._ad_changes(group, {**profile, "removed": [{**base, key: ["child.origin.example"]}]})
+
+    def test_noncanonical_and_duplicate_archive_paths(self):
+        for path in ("/absolute", "C:/absolute", r"dir\file", "dir/../file", "dir//file", "dir/file.",
+                     "SHARED/extra", "shared", "AD-EXCEPTIONS.JSON", "ad-exceptions.json/extra", "dir/FILE"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                ext._archive(archive({"dir/file": b"a", path: b"b"}), set(), ext.MIB, shared_budget=ext.MIB)
+
+    def test_shared_budget_cannot_fund_an_unrelated_member_or_padding(self):
+        payload = bytes(ext.MIB)
+        extra = 2 * ext.MIB
+        ext._archive(archive({"shared/extra": payload}), set(), ext.MIB, shared_budget=extra)
+        for blob in (archive({"ordinary": payload}), archive({"shared/extra": bytes(extra)}),
+                     archive({"shared/extra": b"x"}) + gzip.compress(payload)):
+            with self.assertRaises(ValueError):
+                ext._archive(blob, set(), ext.MIB, shared_budget=extra)
+
     def test_catalog_and_inline_are_inactive(self):
         raw, guards, _ = fixture()
         files, report = ext.inventory({**raw, **guards})

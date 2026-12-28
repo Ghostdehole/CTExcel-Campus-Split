@@ -18,6 +18,8 @@ from .release_rules import MIB, digest, require
 
 GUARDS = ("ad-guard-cn", "ad-guard-world")
 AD_GROUPS = ("balanced-combined", "cn-app-lite", "global-pro", "global-pro-plus")
+AD_FORMATS = {"classical", "classical-yaml", "mihomo", "egern", "quantumult-x", "v2ray-routing"}
+AD_EXAMPLES = {f"examples/{key}.conf" for key in AD_GROUPS}
 BEHAVIOR = {"names": "domain", "ranges": "ipcidr"}
 ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,95}")
 ASSETS = {"release.json", "extensions-index.json", "extensions-SHA256SUMS",
@@ -47,6 +49,8 @@ def _ref(item, kind):
     key = item["id"]
     suffix = BEHAVIOR[item["part"]]
     expected = {"mrs": f"mrs/{key}.{suffix}.mrs", "sing-box": f"sing-box/{key}.json",
+                "mihomo": f"classical/{key}.list", "egern": f"egern/{key}.yaml",
+                "quantumult-x": f"quantumult-x/{key}.list", "v2ray-routing": f"v2ray-routing/{key}.json",
                 "classical-yaml": f"classical-yaml/{key}.yaml", "classical": f"classical/{key}.list"}
     ref = item["files" if kind in ("mrs", "sing-box") else "archive"][kind]
     require(ref["path"] == expected[kind] and _filename(ref["path"].split("/")[1])
@@ -147,35 +151,56 @@ def fetch_guards(raw: dict[str, bytes], cache: Path | None = None) -> dict[str, 
     return _fetch(index, [_ref(s, "sing-box") for s in guards.values()], cache)
 
 
-def _archive(blob, keep, budget):
-    """Stream once. Only retain the explicitly requested data and never extract paths."""
+def _archive(blob, keep, budget, *, shared_budget=0, indexed=None):
+    """Stream once. Retain requested data and ad metadata, never extract paths."""
+    # Keep the old limit on ordinary members, padding and the archive trailer.
+    # Only the indexed positive-only views of the four ad groups may use extra room.
+    limit = min(512 * MIB, budget + shared_budget)
+
     class Stream(gzip.GzipFile):
         def read(self, size=-1):
-            require(0 <= size <= budget, "Invalid extension archive read")
-            piece = super().read(min(size, budget + 1 - self.tell()))
-            require(self.tell() <= budget, "Oversize extension archive")
+            require(0 <= size <= limit, "Invalid extension archive read")
+            piece = super().read(min(size, limit + 1 - self.tell()))
+            require(self.tell() <= limit, "Oversize extension archive")
             return piece
 
-    found, sums = {}, {}
+    found, sums, seen = {}, {}, set()
+    shared_size = 0
     with Stream(fileobj=io.BytesIO(blob)) as source, tarfile.open(fileobj=source, mode="r|") as tar:
         for item in tar:
             name = item.name
+            folded = name.lower()
             require(item.type == tarfile.REGTYPE and item.sparse is None and not item.pax_headers
+                    and item.offset_data == item.offset + 512
                     and 0 <= item.size <= 16 * MIB
-                    and item.offset_data + item.size <= budget and len(sums) < 10000
-                    and name not in sums and len(name) <= 240
-                    and all(re.fullmatch(r"[A-Za-z0-9_@!+-][A-Za-z0-9_@!.+-]*", s)
+                    and item.offset_data + item.size <= limit and len(sums) < 10000
+                    and folded not in seen and folded != "shared" and not folded.startswith("ad-exceptions.json/")
+                    and len(name) <= 240
+                    and all(not s.endswith(".") and re.fullmatch(r"[A-Za-z0-9_@!+-][A-Za-z0-9_@!.+-]*", s)
                             for s in name.split("/")), "Invalid extension archive entry")
+            seen.add(folded)
+            if folded.startswith("shared/"):
+                require(name.startswith("shared/") and 0 < item.size <= 3 * MIB, "Invalid positive ad entry")
+                shared_size += 512 + (item.size + 511) // 512 * 512
+                require(shared_size <= shared_budget, "Oversize or unexpected positive ad archive")
+            if folded == "ad-exceptions.json":
+                require(shared_budget and name == folded and item.size > 0, "Invalid ad exception report")
+            require(item.offset_data + item.size - shared_size <= budget, "Oversize base archive")
             data = tar.extractfile(item).read()
             require(len(data) == item.size, "Truncated extension archive entry")
             sums[name] = digest(data)
-            if name == "SHA256SUMS" or name in keep:
+            if indexed and name in indexed:
+                ref = indexed[name]
+                require(item.size == ref["bytes"] and sums[name] == ref["sha256"], "Changed archive file: " + name)
+            if name in ("SHA256SUMS", "ad-exceptions.json") or name in keep or name in AD_EXAMPLES:
                 found[name] = data
         while tail := tar.fileobj.read(MIB):
             require(not any(tail), "Unexpected data after extension archive")
+        require(tar.fileobj.tell() - shared_size <= budget, "Oversize base archive")
         require(tar.fileobj.tell() % 512 == 0 and tar.fileobj.tell() - tar.offset >= 1024,
                 "Truncated extension archive")
-    require(keep <= found.keys() and "SHA256SUMS" in found, "Incomplete extension archive")
+    require(keep <= found.keys() and "SHA256SUMS" in found and (not indexed or indexed.keys() <= sums.keys()),
+            "Incomplete extension archive")
     sums.pop("SHA256SUMS")
     expected = {}
     for line in found.pop("SHA256SUMS").decode("ascii").splitlines():
@@ -186,9 +211,96 @@ def _archive(blob, keep, budget):
     return found, sums
 
 
-def _selection(index, files):
+def _ad_changes(group, profile):
+    """Index the reported removals by shard, keeping exact names distinct from suffixes."""
+    changes = {p["id"]: {} for p in group["shards"]}
+    suffixes = 0
+    require(isinstance(profile["removed"], list), "Invalid ad exception list")
+    for row in profile["removed"]:
+        sid, kind, value = row["shard"], row["kind"], row["value"]
+        children = row["preserved_children"]
+        exact = row.get("preserved_exact_children", [])
+        suffix = kind == "domain_suffix"
+        require(sid in changes and kind in ("domain", "domain_suffix")
+                and len(value) <= 253 and HOST.fullmatch(value) and (kind, value) not in changes[sid]
+                and row["includes_children"] is suffix and type(row["apex_retained"]) is bool
+                and (suffix or (not row["apex_retained"] and not children and not exact))
+                and all(isinstance(names, list) and names == sorted(set(names))
+                        and all(len(h) <= 253 and HOST.fullmatch(h) and h.endswith("." + value) for h in names)
+                        for names in (children, exact)),
+                "Invalid ad exception detail")
+        changes[sid][kind, value] = row
+        suffixes += suffix
+    require(type(profile["suffix_losses"]) is int and profile["suffix_losses"] == suffixes,
+            "Wrong ad suffix loss count")
+    return changes
+
+
+def _check_ad_edits(shard, changes, files, sums):
+    """Replay the loss report against the verified original, without retaining a second copy of the archive."""
+    refs = shard["archive"]
+    raw = _inline(shard, files[refs["classical-yaml"]["path"]])["payload"]
+    safe = set(raw)
+    for kind, value in changes:
+        rule = ("+." if kind == "domain_suffix" else "") + value
+        require(rule in safe, "Ad exception missing from original shard")
+        safe.remove(rule)
+    for (_, value), row in changes.items():
+        if row["apex_retained"]:
+            safe.add(value)
+        safe.update("+." + child for child in row["preserved_children"])
+        # Older reports omit this field. Exact PRO hosts must never become suffix rules.
+        safe.update(row.get("preserved_exact_children", []))
+    rules = sorted("DOMAIN-SUFFIX," + h[2:] if h.startswith("+.") else "DOMAIN," + h for h in safe)
+    require(rules and digest(("\n".join(rules) + "\n").encode()) == sums["shared/" + refs["classical"]["path"]]
+            and digest(("payload:\n" + "".join(f'  - "{r}"\n' for r in rules)).encode())
+            == sums["shared/" + refs["classical-yaml"]["path"]], "Wrong projected ad rules")
+
+
+def _positive_files(groups, sel, files, sums):
+    """Account for formats shipped to other clients. Never substitute them for CT's exact guards."""
+    shared = {name for name in sums if name.startswith("shared/")}
+    positive = "positive_ad_files" in sel
+    if positive or "snippets" in sel:
+        snippets = {}
+        for key, group in groups.items():
+            prefix = "shared/" if positive and key in AD_GROUPS else ""
+            snippets[key] = [f"RULE-SET,{prefix}classical/{p['id']}.list,{group['policy'].upper()}"
+                             for p in group["shards"]]
+        require(sel["snippets"] == snippets, "Wrong extension selection snippets")
+    if not positive:
+        require(not shared and "ad-exceptions.json" not in sums, "Missing positive ad index")
+        return
+    report = _json(files["ad-exceptions.json"])
+    guards = groups["balanced-combined"]["ad_guards"]
+    require(report["scope"] == "advertising only" and type(report["hosts"]) is int
+            and report["hosts"] == sum(g["count"] for g in guards)
+            and report["profiles"].keys() == set(AD_GROUPS), "Invalid ad exception report")
+    expected = {}
+    for key in AD_GROUPS:
+        group = groups[key]
+        require(group["family"] == "filter" and group["part"] == "names", "Invalid positive ad group")
+        example = files[f"examples/{key}.conf"].decode("utf-8").splitlines()
+        require([line for line in example if line and not line.startswith("#")] == snippets[key],
+                "Unguarded ad example: " + key)
+        changes = _ad_changes(group, report["profiles"][key])
+        for shard in group["shards"]:
+            sid, refs = shard["id"], shard["archive"]
+            require(refs.keys() == AD_FORMATS, "Invalid positive ad formats: " + sid)
+            paths = expected[sid] = {fmt: "shared/" + ref["path"] for fmt, ref in refs.items()}
+            require(all((sums[path] != refs[fmt]["sha256"]) == bool(changes[sid])
+                        for fmt, path in paths.items()), "Ad exception and list disagree: " + sid)
+            if changes[sid]:
+                _check_ad_edits(shard, changes[sid], files, sums)
+    require(sel["positive_ad_files"] == expected
+            and shared == {name for paths in expected.values() for name in paths.values()},
+            "Wrong positive ad archive contents")
+
+
+def _selection(index, files, sums):
     groups = index["groups"]
     sel = _json(files["selections.json"])
+    _positive_files(groups, sel, files, sums)
     require(all(sel[k] == index[k] for k in ("schema", "enabled", "presets", "exclusive",
                                             "aliases", "platform_before_region"))
             and len(sel["order"]) == len(groups)
@@ -220,20 +332,24 @@ def _read(raw):
     require(source["CORE-INDEX.json"] == receipt["refs"]["feed_index_sha256"]
             and source["NOTICES.txt"] == digest(raw["extensions-NOTICES.txt"]),
             "Source and feed editions differ")
-    yaml_files = {_ref(p, "classical-yaml")["path"] for p in parts.values()}
+    indexed = {}
+    for key, group in index["groups"].items():
+        for part in group["shards"]:
+            formats = {"classical", "classical-yaml"}
+            if key in AD_GROUPS:
+                formats.update(AD_FORMATS.intersection(part["archive"]))
+            for fmt in formats:
+                ref = _ref(part, fmt)
+                # Domain-only Mihomo is the classical list, including its digest and size.
+                require(indexed.setdefault(ref["path"], ref) == ref, "Conflicting archive references")
+    yaml_files = {name for name in indexed if name.startswith("classical-yaml/")}
     files, sums = _archive(raw["clients.tar.gz"],
                            yaml_files | {"mrs-providers.yaml", "selections.json", "validity.json",
-                                         "NOTICES.txt"}, 384 * MIB)
+                                         "NOTICES.txt"}, 384 * MIB, shared_budget=192 * MIB, indexed=indexed)
     require(sums["NOTICES.txt"] == source["NOTICES.txt"]
-            and {p for p in sums if p.startswith("classical/")} == {_ref(p, "classical")["path"]
-                                                                   for p in parts.values()}
+            and {p for p in sums if p.startswith("classical/")} == {p for p in indexed if p.startswith("classical/")}
             and {p for p in sums if p.startswith("classical-yaml/")} == yaml_files,
             "Unindexed classical rule or mismatched notices")
-    for part in parts.values():
-        ref = _ref(part, "classical")
-        require(sums.get(ref["path"]) == ref["sha256"], "Wrong classical source digest")
-        ref = _ref(part, "classical-yaml")
-        _checked(files[ref["path"]], ref)
     providers = {}
     for part in (*parts.values(), *guards.values()):
         if "mrs" in part["files"]:
@@ -242,7 +358,7 @@ def _read(raw):
                                       "path": "./" + ref["path"], "format": "mrs"}
     require(_json(files["mrs-providers.yaml"])["rule-providers"] == providers,
             "Incomplete or different MRS provider set")
-    return index, _selection(index, files), files, guards
+    return index, _selection(index, files, sums), files, guards
 
 
 HOST = re.compile(r"[a-z0-9_-]{1,63}(?:\.[a-z0-9_-]{1,63})*")

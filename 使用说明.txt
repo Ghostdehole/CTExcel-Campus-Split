@@ -34,6 +34,9 @@ https://github.com/Ghostdehole/CTExcel-Campus-Split/releases/latest
 双击正式包里的 data/catalog.html，可按名称、ID 或命中样本查全部内联规则集，
 按默认出口或省流预设筛选。页面区分默认引用、可选、等价映射和广告例外，
 列出 Choices.txt 可填的值，不联网也不写配置。更新缓存后用下方 -FindRule 查当前可选项。
+
+启用三合一时，精确广告例外仍跟随你所选的平台出口和 DNS，不会自动改成直连。
+子域和独立的仿冒防护继续按各自的规则判定。无需另行导入上游的 shared/ 文件。
 想自己选时可参考 Choices.example.txt，在同目录用一行一个 ID=出口 的格式填写 Choices.txt。
 .\Generate.cmd -FindRule "Steam"
 .\Generate.cmd -Rules "PfSteamDownloadWorld=campus,PfYoutube=hotspot"

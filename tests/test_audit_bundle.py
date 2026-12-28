@@ -99,6 +99,11 @@ class ArchiveChecks(TestCase):
                       availability=dict(optional=0, equivalents={}, guards=[]), addresses=dict(tested=10),
                       choice_priority=dict(before=0, moved={}, covered={}))
         body = coverage(meta, checks).encode()
+        current = {**checks, "regression": {**checks["regression"], "critical": sample}}
+        self.assertIn("其中必须显式命中热点", coverage(meta, current))
+        with package({"data/coverage.md": body}) as app:
+            with self.assertRaisesRegex(ValueError, "Coverage"):
+                _coverage(app, meta, current)
         with package({"data/coverage.md": body}) as app:
             _coverage(app, meta, checks)
             with self.assertRaisesRegex(ValueError, "Coverage"):

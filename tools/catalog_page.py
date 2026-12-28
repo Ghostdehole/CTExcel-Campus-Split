@@ -25,8 +25,8 @@ TITLES = {
     "game-netease-cn": "网易游戏", "game-tencent-cn": "腾讯游戏",
     "anticheat-cn": "国内游戏反作弊", "games-cn": "国内游戏", "mirrors-cn": "国内镜像站",
     "video-cn": "国内视频", "sport-cn": "国内体育", "storage-cn": "国内存储与网盘",
-    "ads-cn-extra": "国内应用广告增强", "ext-ad-guard-cn": "国内广告例外",
-    "ext-ad-guard-world": "海外广告例外", "payment-cn": "国内支付", "bank-cn": "国内银行",
+    "ads-cn-extra": "国内应用广告增强", "ext-ad-guard-cn": "广告例外 · 分片 1",
+    "ext-ad-guard-world": "广告例外 · 分片 2", "payment-cn": "国内支付", "bank-cn": "国内银行",
     "net-check-cn": "国内联网检测", "gov-direct": "国内政务", "ai-cn": "国内 AI",
     "ai-global": "海外 AI", "cn-ip": "大陆 IP 兜底", "cn-supplement": "大陆补充集",
 }

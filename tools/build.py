@@ -25,6 +25,9 @@ from .verify import verify
 
 def coverage(meta, report):
     counts, stats = meta["counts"], report["regression"]
+    rows = [("regional", "地区边界"), ("services", "公共服务"), ("cases", "校园双线与高频业务")]
+    if "critical" in stats:  # Reproduce older signed-off archives without this additional breakdown.
+        rows.append(("critical", "其中必须显式命中热点的关键服务"))
     inventory = report["availability"]
     priority = report["choice_priority"]
     return f"""# 双线分流覆盖报告
@@ -57,7 +60,7 @@ def coverage(meta, report):
 | 首条匹配回放 | 主机 | 域名直接决定 | 需要 IP 或最终兜底 |
 | --- | ---: | ---: | ---: |
 """ + "".join(f"| {label} | {stats[k]['hosts']} | {stats[k]['explicit']} | {stats[k]['fallback_count']} |\n"
-              for k, label in (("regional", "地区边界"), ("services", "公共服务"), ("cases", "校园双线与高频业务"))) + f"""
+              for k, label in rows) + f"""
 另回放了 {report['addresses']['tested']} 个 IP 与端口样本。首条命中证据见 reachability.json，未显式命中的名单见 checks.json。未知域名通过热点 DNS 解析，随后按地址判断，最终兜底走热点。测试不代表特定校园网络、运营商线路或应用一定可用。
 """
 

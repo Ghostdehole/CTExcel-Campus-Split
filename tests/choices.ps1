@@ -271,6 +271,25 @@ function Test-ChoiceLineEndings([string]$Text) {
     }
 }
 
+function Test-ChoiceServiceGuards {
+    # Replay the generated header against the same inline payloads checked by Test-ChoicePayloads.
+    $probe = $header + "rule-providers:`n"
+    $rules = 'ext:balanced-combined=reject,ext:phishing-active=reject'
+    $devices = $rules + ',ext:native-xiaomi=reject,ext:native-huawei=reject,ext:native-tiktok-extended=reject'
+    $heads = [ordered]@{
+        default = $header
+        enhanced = Select-CTExcelProfile $probe $selection $rules -Now $fresh -WarningAction SilentlyContinue
+        expired = Select-CTExcelProfile $probe $selection 'ext:balanced-combined=reject' -Now $balanced -WarningAction SilentlyContinue
+        manual = Select-CTExcelProfile $probe $selection "$rules,PfAdobe=campus" -Now $fresh -WarningAction SilentlyContinue
+        plus = Select-CTExcelProfile $probe $selection 'ext:global-pro-plus=reject' -Now $fresh -WarningAction SilentlyContinue
+        phishing = Select-CTExcelProfile $probe $selection 'ext:phishing-active=reject' -Now $fresh -WarningAction SilentlyContinue
+        devices = Select-CTExcelProfile $probe $selection $devices -Now $fresh -WarningAction SilentlyContinue
+    }
+    $OutputEncoding = [Text.UTF8Encoding]::new($false)
+    $heads | ConvertTo-Json -Compress | python -B -X utf8 (Join-Path $PSScriptRoot 'service_profiles.py') $Root
+    Assert-Choice ($LASTEXITCODE -eq 0) 'Service first-hit regression'
+}
+
 function Test-ChoiceWindows {
     # Only the generated header determines which groups are enabled. Avoid
     # copying the entire catalog for each boundary, then test the full
@@ -367,6 +386,8 @@ foreach ($pair in $selection.exclusive) {
 Assert-Choice ($selection.exclusive.Count -gt 0) 'Missing conflict tests'
 $caseName = 'Time-limited feeds'
 Test-ChoiceWindows
+$caseName = 'Service endpoints'
+Test-ChoiceServiceGuards
 
 $scratch = Join-Path $ScratchRoot ('choices-' + [guid]::NewGuid().ToString('N'))
 $scratch = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($scratch)

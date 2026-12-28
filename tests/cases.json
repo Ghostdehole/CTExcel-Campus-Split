@@ -1,5 +1,12 @@
 [
   {
+    "host": "www.perplexity.ai",
+    "route": "roaming",
+    "dns": "roaming",
+    "why": "海外 AI 搜索应显式命中热点规则和热点 DNS。",
+    "source": "https://github.com/Ghostdehole/routing-rules/blob/237a452ff3ca205f9709cf0f50309844f80a4256/policies/route-dns-cases.json#L8"
+  },
+  {
     "host": "www.chinamobile.com",
     "route": "campus",
     "dns": "campus",
