@@ -46,7 +46,9 @@ selections = {
     'phishing': ('phishing-active',),
     'devices': ('balanced-combined', 'phishing-active', *devices),
 }
-heads = json.load(sys.stdin)
+# Windows PowerShell may prefix native stdin with a UTF-8 BOM even
+# when the producer asks for unmarked UTF-8. Decode exactly one signature.
+heads = json.loads(sys.stdin.buffer.read().decode('utf-8-sig'))
 require(heads.keys() == selections.keys(), 'Missing service profile')
 programs, matchers = {}, {}
 for case, head in heads.items():
