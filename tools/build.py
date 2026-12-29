@@ -123,7 +123,7 @@ def assemble(raw, meta, detail, core, run, work, out, cache=None):
     options["plan"] = instructions
     project_storage(groups, options)
     report["availability"] = audit_availability(groups, options)
-    report["choice_priority"] = align_options(groups, options)
+    report["choice_priority"] = align_options(groups, options, app_endpoints=ext_report["app_endpoints"])
     print("Verifying domain, network and DNS priority", len(groups), flush=True)
     template = render(tag, groups, instructions)
     require(template.startswith(core_text), "The optional catalog changed active behavior")

@@ -258,6 +258,103 @@ function Test-ChoiceCopilot {
     Write-Host "Copilot choices - $passed accepted, $blocked conflicts rejected"
 }
 
+function Test-ChoiceAppOverlaps {
+    $checks = ConvertFrom-CTExcelJson (Read-CTExcelFile (Join-Path $Root 'data\checks.json') 16MB)
+    if ($null -eq $checks.regression.app_endpoints) { return }
+
+    # Only these reviewed services have both an original GeoSite and an
+    # expanded platform. Never infer a relationship from a shared suffix.
+    $families = [ordered]@{
+        PfAlibabaIntl       = @('geosite-alibaba@!cn')
+        PfAliyunIntl        = @('geosite-aliyun@!cn')
+        PfApple             = @('geosite-apple')
+        PfAppleIntelligence = @('geosite-apple-intelligence')
+        PfAzure             = @('geosite-azure')
+        PfChinamobileIntl   = @('geosite-chinamobile@!cn')
+        PfGithubCopilot     = @('geosite-github-copilot','ext:ai-copilot')
+        PfMicrosoft         = @('geosite-microsoft')
+        PfMojang            = @('geosite-mojang')
+        PfSignal            = @('geosite-signal','ext:im-signal')
+        PfXbox              = @('geosite-xbox')
+    }
+    $probe = $header + "rule-providers:`n"
+    $targets = @{ hotspot='CTExcel热点'; campus='校园网'; reject='REJECT' }
+    $servers = @{ hotspot='roaming'; campus='campus_public'; reject='blocked' }
+
+    function Get-AppChoiceTerms([string]$Id) {
+        $terms = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($key in $options[$Id].parts) {
+            $part = $original[$key]
+            Assert-Choice ($null -ne $part) "Missing provider $key for $Id"
+            $body = $template.Substring($part.Start,$part.Size)
+            Assert-Choice ($body.Contains("    behavior: domain`n")) "Review non-domain app provider $key"
+            foreach ($line in $body.Split([char]10)) {
+                if ($line.StartsWith("      - '")) { [void]$terms.Add($line) }
+            }
+        }
+        Assert-Choice ($terms.Count -gt 0) "Missing app domains for $Id"
+        return ,$terms
+    }
+
+    function Assert-AppChoice([string[]]$Family, [string[]]$Picks, [string]$Via) {
+        $rules = ($Picks | ForEach-Object { "$_=$Via" }) -join ','
+        $head = Select-CTExcelProfile -Template $probe -Selection $selection -Rules $rules -Now $fresh -Rebuild -WarningAction Stop
+        foreach ($id in $Family) {
+            $opt = $options[$id]
+            $pick = if ($id -cin $Picks) { $Via } else { $opt.current }
+            foreach ($key in $opt.parts) {
+                if ($pick -eq 'off') {
+                    Assert-Choice (-not $head.Contains("  - RULE-SET,$key,")) "Enabled unselected $id for $rules"
+                    continue
+                }
+                $mode = if ($pick -eq 'reject' -or $id -eq 'PfGithubCopilot' -or $githubNames.ContainsKey($id)) { 'real-ip' } else { 'fake-ip' }
+                Assert-Choice ($head.Contains("  - RULE-SET,$key,$($targets[$pick])`n")) "Route $key for $rules"
+                Assert-Choice ($head -cmatch "(?m)^    'rule-set:$key': [*&]$($servers[$pick])$") "DNS $key for $rules"
+                Assert-Choice ($head.Contains("    - 'RULE-SET,$key,$mode'`n")) "Address mode $key for $rules"
+                if ($opt.anchor) { Assert-ChoiceOrder $head @($key,$opt.anchor) }
+            }
+        }
+    }
+
+    $singles = $aligned = $blocked = 0
+    foreach ($owner in $families.Keys) {
+        $family = @($owner) + $families[$owner]
+        $payload = @{}
+        foreach ($id in $family) {
+            $payload[$id] = Get-AppChoiceTerms $id
+            Assert-Choice ($payload[$id].IsSubsetOf($payload[$owner])) "Review changed relationship $owner / $id"
+        }
+        for ($i = 0; $i -lt $family.Count; $i++) {
+            $left = $family[$i]
+            foreach ($via in $options[$left].via) {
+                Assert-AppChoice $family @($left) $via
+                $singles++
+            }
+            for ($j = $i + 1; $j -lt $family.Count; $j++) {
+                $right = $family[$j]
+                # Copilot's GeoSite and extension overlap without either containing the other.
+                Assert-Choice ($payload[$left].Overlaps($payload[$right])) "Review disjoint options $left / $right"
+                $same = $split = 0
+                foreach ($a in $options[$left].via) {
+                    foreach ($b in $options[$right].via) {
+                        if ($a -eq $b) {
+                            Assert-AppChoice $family @($left,$right) $a
+                            $same++
+                        } else {
+                            Assert-ChoiceRejected "$left=$a,$right=$b" '同一服务'
+                            $split++
+                        }
+                    }
+                }
+                Assert-Choice ($same -and $split) "Incomplete direction tests for $left / $right"
+                $aligned += $same
+                $blocked += $split
+            }
+        }
+    }
+    Write-Host "Reviewed app choices - $singles single, $aligned aligned, $blocked conflicts rejected"
+}
+
 function Test-ChoicePriority {
     Test-ChoiceSearch
     # Inspect the generated rules separately from the metadata used to choose their insertion points.
@@ -465,6 +562,8 @@ foreach ($pair in $selection.exclusive) {
 Assert-Choice ($selection.exclusive.Count -gt 0) 'Missing conflict tests'
 $caseName = 'Copilot priority'
 Test-ChoiceCopilot
+$caseName = 'Overlapping app selections'
+Test-ChoiceAppOverlaps
 $caseName = 'Time-limited feeds'
 Test-ChoiceWindows
 $caseName = 'Service endpoints'

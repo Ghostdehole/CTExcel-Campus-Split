@@ -6,6 +6,24 @@ from .precedence import covered_options
 from .precedence_ip import address_witnesses, covered_ip_options
 from .reachability import _Earlier
 from .release_rules import require
+from .verify import _endpoint_hosts
+
+
+# Same-service pairs in split-202612290344-793bd214f2b6-r16. Only these
+# reviewed links can survive divergence caused by declared app endpoints.
+_SERVICE_SITES = {
+    "geosite-alibaba@!cn": "PfAlibabaIntl",
+    "geosite-aliyun@!cn": "PfAliyunIntl",
+    "geosite-apple": "PfApple",
+    "geosite-apple-intelligence": "PfAppleIntelligence",
+    "geosite-azure": "PfAzure",
+    "geosite-chinamobile@!cn": "PfChinamobileIntl",
+    "geosite-github-copilot": "PfGithubCopilot",
+    "geosite-microsoft": "PfMicrosoft",
+    "geosite-mojang": "PfMojang",
+    "geosite-signal": "PfSignal",
+    "geosite-xbox": "PfXbox",
+}
 
 
 def _signature(row, groups):
@@ -14,17 +32,50 @@ def _signature(row, groups):
     return tuple(sorted((groups[p]["behavior"], v) for p in row["parts"] for v in groups[p]["payload"]))
 
 
-def _add_aliases(selection, equivalents):
-    # Two equivalent labels may both be selected without writing the parent
-    # ID. Check every pair, including aliases declared by the publisher.
+def _same_service(groups, options, moved, equivalents, app_endpoints):
+    """Preserve the manual conflict check independently of content equivalence."""
+    rows = {r["id"]: r for r in options}
+    declared = defaultdict(set)
+    for host, entry in _endpoint_hosts(app_endpoints).items():
+        for field in ("default", "selector"):
+            if field in entry:
+                declared[entry[field]].add(("domain", host))
+    linked, review = {}, {}
+    for site, owner in _SERVICE_SITES.items():
+        if equivalents.get(site) == owner:
+            continue
+        if site not in rows or owner not in rows:
+            review[site] = "Missing GeoSite or platform " + owner
+            continue
+        if site not in moved or rows[site]["anchor"] not in rows[owner]["parts"]:
+            review[site] = "No verified insertion before " + owner
+            continue
+        local, platform = (_signature(rows[k], groups) for k in (site, owner))
+        subset, full = set(local), set(platform)
+        # Compare both current inventories. Shared additions and removals can
+        # evolve daily, and GeoSite may already have acquired some literals.
+        if len(subset) != len(local) or len(full) != len(platform):
+            review[site] = "Duplicate conditions in GeoSite or " + owner
+        elif not subset or not subset < full:
+            review[site] = "GeoSite is no longer a strict subset of " + owner
+        elif not full - subset <= declared[owner] <= full:
+            review[site] = "Difference is not confined to declared exact hosts for " + owner
+        else:
+            linked[site] = owner
+    return linked, review
+
+
+def _add_aliases(selection, links):
+    # Two labels can be selected without also selecting the parent. Check
+    # every pair, including the publisher's extension, without merging groups.
     pairs = selection["aliases"]
     known = {frozenset(pair) for pair in pairs}
     related = defaultdict(set)
     for first, second in pairs:
         related[first].add(second)
-    for key, parent in equivalents.items():
+    for key, parent in links.items():
         related[parent].add(key)
-    for parent in sorted(set(equivalents.values())):
+    for parent in sorted(set(links.values())):
         for first, second in combinations([parent, *sorted(related[parent])], 2):
             if frozenset((first, second)) not in known:
                 pairs.append([first, second])
@@ -58,12 +109,12 @@ def _prove_moves(groups, selection, moved):
             row["witness"] = witness
 
 
-def align_options(groups, selection):
+def align_options(groups, selection, *, app_endpoints=None):
     """Move only proven no-op options. Never change an unselected profile.
 
     Insert just before the LAST covering platform, keeping earlier specific
     services and campus protections. Do not move a general category ahead
-    of a non-editable policy, nor attach a subset to an entire platform.
+    of a non-editable policy or treat a subset as a full equivalent.
     """
     plan, options = selection["plan"], selection["options"]
     positions = {r["provider"]: i for i, r in enumerate(plan) if "provider" in r}
@@ -104,7 +155,12 @@ def align_options(groups, selection):
         row["anchor"] = anchor
         if same:
             equivalents[key] = platform["id"]
-    _add_aliases(selection, equivalents)
+    report = {"before": len(before), "moved": moved, "equivalent": equivalents}
+    linked = {}
+    if app_endpoints is not None:
+        linked, review = _same_service(groups, options, moved, equivalents, app_endpoints)
+        report.update(same_service=linked, same_service_review=review)
+    _add_aliases(selection, {**equivalents, **linked})
     after = covered_options(groups, selection) | covered_ip_options(groups, selection)
     require(after.keys() == before.keys() - moved.keys(), "Selection priority did not improve")
     _prove_moves(groups, selection, moved)
@@ -113,4 +169,4 @@ def align_options(groups, selection):
         if key in after:
             row["covered_by"] = list(dict.fromkeys(platforms[p]["id"] if p in platforms else p
                                                     for p in after[key]))
-    return {"before": len(before), "moved": moved, "equivalent": equivalents, "covered": after}
+    return dict(report, covered=after)
