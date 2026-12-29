@@ -72,12 +72,32 @@
 
 ## 更新和回退
 
-每次构建还会检查[上游指定的 28 个关键海外服务](https://github.com/Ghostdehole/routing-rules/blob/237a452ff3ca205f9709cf0f50309844f80a4256/routing_rules/checks/route_dns_consistency.py#L21-L26)。联网检测、Apple 账户和 Perplexity 等域名必须明确使用热点和热点 DNS。即使最终兜底同样通往热点，缺少域名命中也会阻止发布。这组样本包含在已有业务测试里。
+每次构建都会核对[固定的 685 个公共服务样本](./tests/services.json)，并回放同批上游源包中的全部公共服务。基线主机缺失或方向改变会阻止发布。观察样本只检查是否误拒。可在 `data/checks.json` 的 `regression.services` 查看基线外主机、样本文件摘要和还需按 IP 判断的主机。样本仅用于测试，不会改变个人选择或广告例外。
+
+[上游指定的 28 个关键海外服务](https://github.com/Ghostdehole/routing-rules/blob/a4974def5439985248d49dbd0ff8e447d335d779/routing_rules/checks/route_dns_consistency.py#L21-L26)另有严格要求。联网检测、Apple 账户和 Perplexity 等域名必须明确使用热点和热点 DNS。即使最终兜底同样通往热点，缺少域名命中也会阻止发布。这组样本包含在已有业务测试里。
+
+校园版会把 `app-endpoints.json` 中的完整主机名与同批公开样本逐项核对。只有尚未引入应用端点的旧版可以缺少这份声明。新版缺文件、漏掉已审核的主机或更换归属时，构建会停止，等待复核。共享云后缀可能覆盖其他租户，因此这份清单只接受完整主机名。其中 30 个境外主机必须明确走热点和热点 DNS。国内入口另按公开服务清单核验校园网和 DNS。结果见 `data/checks.json` 的 `regression.app_endpoints`。这些样本可能与公共服务重复，各组数量不能直接相加。
 
 - GitHub Actions 每日北京时间 **09:17** 检查上游，**13:17** 补查。调度可能延迟。上游版本、清单、例外和本项目提交都没变时，跳过耗时的 Windows 构建。
-- 在你选好的网络中运行 `Update-Rules.cmd`。它用单独发布的 `sources.json` 摘要核对包内清单，只从缓存的正式包读取规则数据，不执行包内脚本。同一上游标签的来源冲突、版本倒退或校验失败时，保留已校验的本地版本。重新生成、导入并选中新 YAML 后才会切换。脚本升级请解压新的完整包并带回个人选择。
+- 在你选好的网络中运行 `Update-Rules.cmd`。它用单独发布的 `sources.json` 摘要核对包内清单，只从缓存的正式包读取规则数据，不执行包内脚本。同一上游标签的来源冲突、版本倒退或校验失败时，保留已校验的本地版本。请核对「可用规则包」的完整标签。命令正常结束可能表示旧版仍可用，不能单凭退出码认定已升级。保留原有配置，重新生成、导入并选中新 YAML 后才会切换。脚本升级请解压新的完整包并带回个人选择。
 - 从仓库下载的源码不含大体积规则。用源码时先运行 `Update-Rules.cmd`。普通生成、预检和查找不会在漫游期间静默下载整包。
 - 异常时先暂停大流量任务，在 Clash Verge Rev 中切回保留的上一份配置，恢复先前的模式与开关。详情见[排障与回退](./docs/双线排障.md)。
+
+## GitHub 下载与手选冲突
+
+GitHub Actions 的部分制品使用 Azure 存储。为防止同一平台的其他租户误用热点，`PfGithub` 和 `ext:dev-github` 只接收上游已核实的完整存储主机名。构建时检查两组的清单是否相同，并在成品模板中逐一确认存储主机先匹配 `pfgithub`、使用热点及热点 DNS、保留真实地址。若原始 `geosite-github` 将一批账户写成数字正则，[构建脚本](./tools/storage.py)会在生成可选项时将已核对的表达式还原到同一份精确名单，不改归档里的上游原件。旧版只有 20 个明列账户时保留其原始范围。
+
+[软件与网站入口](https://github.com/Ghostdehole/routing-rules/blob/main/docs/application-evidence.md)中，52 个公开样本和 3 个 Altium 等待登录与旧版安装接口先匹配 `pfoverseasregion`。下载可能消耗热点流量。另有 9 个应用或测速入口保留原专用组优先级，`pfdomainsworld` 仅作域名备选。查看 `data/checks.json` 的 `regression.regional_hotspots` 和 `regression.world_hotspots` 可分别核对这两项。与 `services` 重合的主机只算一次。
+
+有些主机同时提供多地区页面或仍待核实。对这 9 个主机及未限定方向的观察样本，保留先用热点 DNS、再按 IP 判断的路径。`regression.services.fallback` 列出实际没有命中域名规则的名称。只看最后一条规则无法确定实际出口。
+
+使用 NI Package Manager 或 NI Update Service 时，官网和[厂商列出的软件源及更新主机](https://www.ni.com/en/support/security/configuring-software-and-hardware-firewalls-to-support-national-.html)默认随 `PfOverseasRegion` 走热点。这里共检查 7 个完整主机，下载大型安装包时注意热点流量。学校自建的许可服务器和共享 CDN 保持原有策略。详见[上游主机依据](https://github.com/Ghostdehole/routing-rules/blob/main/docs/application-evidence.md)。
+
+以下分开选择的示例需要新版规则。`Update-Rules.cmd` 若提示失败并保留旧包，请暂时关闭 `ext:dev-github`，旧包可能让通用 GitHub 规则盖过 Copilot。更新成功后，重新生成 YAML，确认 `PfGithubCopilot` 排在 `ext:dev-github` 前面，再导入并选中它。
+
+想让 Copilot 走校园网、其他 GitHub 请求走热点，可以选 `PfGithubCopilot=campus,ext:dev-github=hotspot`。Copilot 包含实时连接、代码比对和报告主机，优先于通用 GitHub 扩展。单独开启的 `ext:ai-copilot` 只覆盖其中一部分主机且优先匹配。如果同时手选它和 `PfGithubCopilot`，两项需要选择同一出口，冲突时生成器会提示。上面这组校园网用法请保持 `ext:ai-copilot` 关闭。构建会核对 GitHub 专用主机是否保留真实地址。
+
+某些平台与扩展可能覆盖完全相同的主机。例如新清单中的 `PfSignal` 和 `ext:im-signal` 都包含注册验证码服务。选其中一项即可。若为两个别名指定冲突的出口，生成器会提示冲突。原始 `geosite-signal` 另作独立选择。
 
 ## 如何核对覆盖
 
@@ -95,7 +115,7 @@
 
 上游旧版本可能转为草稿。需要复现时，请保留同批次的四个发布附件。用对应的源代码，在仓库目录执行 `python -B -m tools.audit_bundle dist --run 8`，其中 `dist` 放四个原始附件，将 `8` 换成发布标签末尾 `-r` 后的运行编号。
 
-[发布核验](./tools/audit_bundle.py)会比对归档策略和同批路由器包，读取已解码的分组，重建模板、覆盖报告与离线目录，并与 Windows 包逐项核对。该步骤无需连接校园网、修改代理或重新下载规则。若需从二进制开始重建，请参阅 [构建脚本](./tools/build.py) 和 [发布脚本](./tools/publish.py)。
+[发布核验](./tools/audit_bundle.py)会比对归档策略和同批路由器包，读取已解码的分组，重建模板、覆盖报告与离线目录，并与 Windows 包逐项核对。还会从 `source.zip` 留存的同批 `source.tar.gz` 重新读取公共服务样本，用还原的模板逐项复核首条命中报告。该步骤无需连接校园网、修改代理或重新下载规则。若需从二进制开始重建，请参阅 [构建脚本](./tools/build.py) 和 [发布脚本](./tools/publish.py)。
 
 构建使用官方 sing-box 1.14.9 读取 SRS，核对 GeoData、扩展分片、许可和 SHA-256。生成的 YAML 直接内联，运行时无需下载 GeoSite、GeoIP 或外部规则文件。Windows PowerShell 5.1、PowerShell 7、Mihomo 1.19.33 和 1.19.36 在模拟双网卡上离线验证。实际出口、认证和计费仍需在两条真实线路上核对。
 

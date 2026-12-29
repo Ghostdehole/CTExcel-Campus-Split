@@ -212,6 +212,52 @@ function Test-ChoiceOverrides([string]$Text, [hashtable]$Changes) {
     }
 }
 
+function Test-ChoiceCopilot {
+    # Four platform choices x independent AI/GitHub extensions. Rebuild
+    # the real header only; full templates are exercised in Test-ChoicePriority.
+    $probe = $header + "rule-providers:`n"
+    $targets = @{ default='CTExcel热点'; hotspot='CTExcel热点'; campus='校园网'; reject='REJECT' }
+    $servers = @{ default='roaming'; hotspot='roaming'; campus='campus_public'; reject='blocked' }
+    $passed = $blocked = 0
+    foreach ($pick in 'default','campus','hotspot','reject') {
+        foreach ($ai in $false,$true) {
+            foreach ($dev in $false,$true) {
+                $items = @()
+                if ($pick -ne 'default') { $items += "PfGithubCopilot=$pick" }
+                if ($ai) { $items += 'ext:ai-copilot=hotspot' }
+                if ($dev) { $items += 'ext:dev-github=hotspot' }
+                $rules = $items -join ','
+                $conflict = $ai -and $pick -in 'campus','reject'
+                try {
+                    $result = Select-CTExcelProfile -Template $probe -Selection $selection -Now $fresh -Rebuild -Rules $rules
+                } catch {
+                    if (-not $conflict -or $_.Exception.Message -notmatch '同一服务') { throw }
+                    $blocked++
+                    continue
+                }
+                Assert-Choice (-not $conflict) "Accepted conflicting picks $rules"
+                Assert-Choice ($result.Contains("  - RULE-SET,pfgithubcopilot,$($targets[$pick])`n")) "Copilot route $rules"
+                Assert-Choice ($result -cmatch "(?m)^    'rule-set:pfgithubcopilot': [*&]$($servers[$pick])$") "Copilot DNS $rules"
+                $sequence = @()
+                foreach ($key in $options['ext:ai-copilot'].parts) {
+                    Assert-Choice ($result.Contains("  - RULE-SET,$key,CTExcel热点`n") -eq $ai) "Copilot opt-in $rules"
+                    if ($ai) { $sequence += $key }
+                }
+                $sequence += 'pfgithubcopilot'
+                foreach ($key in $options['ext:dev-github'].parts) {
+                    Assert-Choice ($result.Contains("  - RULE-SET,$key,CTExcel热点`n") -eq $dev) "GitHub opt-in $rules"
+                    if ($dev) { $sequence += $key }
+                }
+                $sequence += 'pfgithub'
+                Assert-ChoiceOrder $result $sequence
+                $passed++
+            }
+        }
+    }
+    Assert-Choice ($passed -eq 12 -and $blocked -eq 4) 'Copilot matrix incomplete'
+    Write-Host "Copilot choices - $passed accepted, $blocked conflicts rejected"
+}
+
 function Test-ChoicePriority {
     Test-ChoiceSearch
     # Inspect the generated rules separately from the metadata used to choose their insertion points.
@@ -255,6 +301,16 @@ function Test-ChoicePriority {
     $rest = [regex]::Replace($head, "(?m)^(?:  - RULE-SET,|    - 'RULE-SET,|    'rule-set:)(?:$parts)[,'][^\n]*\n", '')
     Assert-Choice ($header.Equals($rest,[StringComparison]::Ordinal)) 'Priority override changed existing rules'
     Test-ChoiceCore $profile -DualStack
+    $profile = Select-CTExcelProfile -Template $template -Selection $selection -ActiveOnly -Now $fresh `
+        -Rules 'PfGithubCopilot=campus,ext:dev-github=hotspot'
+    Test-ChoiceOverrides $profile @{ 'PfGithubCopilot'='校园网'; 'ext:dev-github'='CTExcel热点' }
+    $head = Get-ChoiceHeader $profile
+    foreach ($part in $options['ext:dev-github'].parts) {
+        Assert-ChoiceOrder $head @('pfgithubcopilot',$part,'pfgithub')
+    }
+    $profile = Select-CTExcelProfile -Template $template -Selection $selection -ActiveOnly -Now $fresh `
+        -Rules 'PfGithubCopilot=hotspot,ext:ai-copilot=hotspot'
+    Test-ChoiceOverrides $profile @{ 'PfGithubCopilot'='CTExcel热点'; 'ext:ai-copilot'='CTExcel热点' }
 }
 
 function Test-ChoiceLineEndings([string]$Text) {
@@ -400,11 +456,15 @@ Assert-ChoiceRejected 'unknown:missing=campus' '不允许'
 Assert-ChoiceRejected 'ext:phishing-active=campus' '不支持'
 Assert-ChoiceRejected 'PfSteamDownloadWorld=reject,ext:games-steam-download=campus' '同一服务'
 Assert-ChoiceRejected 'PfAppleUpdate=campus,ext:apple-update=hotspot' '同一服务'
+Assert-ChoiceRejected 'PfGithubCopilot=campus,ext:ai-copilot=hotspot' '同一服务'
+Assert-ChoiceRejected 'EXT:AI-COPILOT=hotspot,pfgithubcopilot=reject' '同一服务'
 Assert-ChoiceRejected 'geosite-youtube=campus,PfYoutube=hotspot' '同一服务'
 foreach ($pair in $selection.exclusive) {
     Assert-ChoiceRejected ("{0}={1},{2}={3}" -f $pair[0],$options[$pair[0]].via[0],$pair[1],$options[$pair[1]].via[0]) '互斥'
 }
 Assert-Choice ($selection.exclusive.Count -gt 0) 'Missing conflict tests'
+$caseName = 'Copilot priority'
+Test-ChoiceCopilot
 $caseName = 'Time-limited feeds'
 Test-ChoiceWindows
 $caseName = 'Service endpoints'

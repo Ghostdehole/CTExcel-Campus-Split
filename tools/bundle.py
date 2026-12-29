@@ -16,7 +16,7 @@ MODULES = ("__init__", "audit_bundle", "build", "bundle", "catalog", "catalog_pa
            "check_update", "choices",
            "extensions", "fetch_release", "geodata", "inline_geo", "install_tools", "mihomo_regex",
            "precedence", "precedence_ip", "project", "publish", "reachability", "release_rules",
-           "render", "selection_order", "verify")
+           "render", "selection_order", "storage", "verify")
 SAMPLES = ("cases.json", "regional.json", "services.json")
 
 

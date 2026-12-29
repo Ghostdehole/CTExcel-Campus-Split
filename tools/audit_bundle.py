@@ -11,10 +11,13 @@ from .bundle import APP, dumps, public_code
 from .catalog import complete_core
 from .catalog_page import directory
 from .choices import TIMED, as_csv, validity_fields
-from .fetch_release import _json
-from .publish import _local
+from .extensions import _checked, _ref, service_sources
+from .fetch_release import _check_document, _json, _limit, _receipt
+from .publish import INPUTS, _local
 from .release_rules import digest, read_order, require, unpack
 from .render import render
+from .storage import project_storage
+from .verify import verify
 
 DATA = {"manifest.json": "manifest.json", "core-NOTICES.txt": "NOTICES.txt",
         "NOTICES.txt": "feed-NOTICES.txt", "extensions-NOTICES.txt": "extensions-NOTICES.txt",
@@ -73,6 +76,43 @@ def _providers(app, metadata):
     require(app.read("data/catalog.csv") == as_csv(selection), "Catalog and selection metadata differ")
 
 
+def _copilot_choices(selection):
+    """Check the delivered chooser. An add-on can overlap without being a full alias."""
+    rows, plan, aliases = (selection.get(k) for k in ("options", "plan", "aliases"))
+    require(isinstance(rows, list) and all(isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]
+            and isinstance(r.get("parts"), list) and r["parts"] for r in rows)
+            and isinstance(plan, list) and all(isinstance(s, dict) for s in plan),
+            "Malformed Copilot choices or plan")
+    options = {r["id"]: r for r in rows}
+    order = [s["provider"] for s in plan if "provider" in s]
+    owner, extra, generic = "PfGithubCopilot", "ext:ai-copilot", "ext:dev-github"
+    require(len({key.lower() for key in options}) == len(rows) and {owner, extra, generic} <= options.keys(),
+            "Missing or duplicate Copilot choice")
+    # Choices.ps1 reads exactly positions 0 and 1. Validate before deduplicating.
+    require(isinstance(aliases, list) and all(isinstance(p, list) and len(p) == 2 and p[0] != p[1]
+            and all(isinstance(k, str) and k in options for k in p) for p in aliases),
+            "Malformed Copilot conflict pairs")
+    pairs = {frozenset(p) for p in aliases}
+    require(len(pairs) == len(aliases) and frozenset((owner, extra)) in pairs
+            and frozenset((owner, generic)) not in pairs,
+            "Review Copilot conflict pairs")
+    require(options[owner].get("parts") == ["pfgithubcopilot"] and options[owner].get("anchor") == ""
+            and options[owner].get("current") == "hotspot"
+            and options[owner].get("via") == ["campus", "hotspot", "reject"]
+            and all(options[k].get("current") == "off" and options[k].get("via") == ["hotspot"]
+                    for k in (extra, generic)), "Review manual Copilot destinations")
+    for key in (extra, generic):
+        parts = options[key]["parts"]
+        require(all(part == f"ext-{key[4:]}-{i:03d}" and part not in order for i, part in enumerate(parts, 1))
+                and not any(p in parts for row in rows if row["id"] != key for p in row["parts"]),
+                "Review Copilot or GitHub extension parts")
+    specific, broad = (options[k].get("anchor") for k in (extra, generic))
+    require(specific and broad and specific in order and broad in order
+            and "pfgithubcopilot" in order and "pfgithub" in order
+            and order.index(specific) <= order.index("pfgithubcopilot") < order.index(broad)
+            <= order.index("pfgithub"), "Review Copilot insertion order")
+
+
 def _windows(selection, index):
     """Bind both UTC boundaries and the fallback to the same archived release."""
     groups = index["groups"]
@@ -127,6 +167,7 @@ def _restore_template(source, metadata, groups, plan, regression):
                     and all(isinstance(v, str) and v for v in group["payload"]),
                     "Invalid decoded provider: " + name)
         groups.update(extra)
+    project_storage(groups, selection)
     addresses = [k for k, g in groups.items() if g["behavior"] == "ipcidr"]
     require(selection["ip"] == addresses, "Changed address provider order")
     active = [row["provider"] for row in plan if "provider" in row]
@@ -140,10 +181,62 @@ def _restore_template(source, metadata, groups, plan, regression):
                   rules=len(active) + ports + late + 1, dns_rules=dns, fake_rules=dns + 1)
     require(all(type(regression.get(k)) is int and regression[k] == v for k, v in totals.items()),
             "Decoded rule counts differ from checks.json")
-    body = render(metadata["upstream"]["tag"], groups, plan).encode("utf-8")
+    template = render(metadata["upstream"]["tag"], groups, plan)
+    body = template.encode("utf-8")
     require(metadata["template"] == {"bytes": len(body), "sha256": digest(body)},
             "Decoded material does not reproduce the inline template")
-    return totals
+    return template, totals
+
+
+def _regression(source, pin, template, groups, plan, recorded):
+    """Recompute every first hit from the archived publication and restored template."""
+    hashes, sizes = pin.get("sha256"), pin.get("bytes")
+    require(isinstance(hashes, dict) and isinstance(sizes, dict) and hashes.keys() == sizes.keys() == INPUTS
+            and all(type(v) is int and 0 < v <= _limit(k) for k, v in sizes.items()),
+            "Incomplete or invalid archived input metadata")
+    release = source.read("source/upstream/release.json")
+    require(len(release) == sizes["release.json"] and digest(release) == hashes["release.json"],
+            "Archived release.json differs from pin")
+    receipt = _receipt(release, pin["tag"], pin["commit"])
+    require(all(pin.get(k) == receipt["refs"][k] for k in ("feed", "extensions")),
+            "Archived release identity mismatch")
+    selected = INPUTS - {"release.json"}
+    require(selected <= receipt["sha256"].keys() and all(hashes[k] == receipt["sha256"][k] for k in selected),
+            "Archived receipt mismatch")
+    name = "extensions-index.json"
+    index = source.read("source/upstream/" + name)
+    require(len(index) == sizes[name] and digest(index) == hashes[name], "Archived extension index mismatch")
+    _check_document(name, index, receipt, sizes)
+    blob = source.read("source/upstream/source.tar.gz")
+    require(len(blob) == sizes["source.tar.gz"], "Archived source.tar.gz size mismatch")
+    services = service_sources(blob, receipt)
+    del blob
+    actual = verify(template, groups, plan, *services)
+    require(dumps(actual) == dumps(recorded), "Archived first-hit regression differs from checks.json")
+
+
+def _developer_shards(groups, selection, index, name="dev-github"):
+    """Bind the restored GitHub and Copilot opt-ins to their own indexed names, counts and bytes."""
+    group = index["groups"].get(name)
+    require(isinstance(group, dict) and group.get("enabled") is False and group.get("policy") == "proxy"
+            and group.get("part") == "names" and type(group.get("count")) is int
+            and isinstance(group.get("shards"), list) and group["shards"],
+            "Missing or changed GitHub developer extension: " + name)
+    shards = group["shards"]
+    keys = [f"ext-{name}-{i:03d}" for i in range(1, len(shards) + 1)]
+    chosen = [row.get("parts") for row in selection["options"] if row["id"] == "ext:" + name]
+    require(chosen == [keys] and {k for k in groups if k.rpartition("-")[0] == "ext-" + name} == set(keys)
+            and all(isinstance(s, dict) and s.get("id") == k[4:] and s.get("part") == "names"
+                    and type(s.get("count")) is int and s["count"] > 0 for k, s in zip(keys, shards))
+            and sum(s["count"] for s in shards) == group["count"],
+            "Changed GitHub developer shards: " + name)
+    for key, shard in zip(keys, shards):
+        names = groups[key]["payload"]
+        require(groups[key]["behavior"] == "domain" and len(names) == shard["count"],
+                "Changed GitHub developer shard: " + key)
+        body = "".join(("DOMAIN-SUFFIX," + v[2:] if v.startswith("+.") else "DOMAIN," + v) + "\n"
+                       for v in names).encode("ascii")
+        _checked(body, _ref(shard, "classical"))
 
 
 def _material(app, source, metadata, checks, index):
@@ -154,7 +247,10 @@ def _material(app, source, metadata, checks, index):
     groups, plan, mapping = complete_core(raw, blobs, read_order(blobs), decoded)
     del decoded, blobs
     require(app.read("data/bindings.json") == dumps(mapping), "Decoded core and bindings differ")
-    totals = _restore_template(source, metadata, groups, plan, checks["regression"])
+    template, totals = _restore_template(source, metadata, groups, plan, checks["regression"])
+    _developer_shards(groups, metadata["selection"], index)
+    _developer_shards(groups, metadata["selection"], index, "ai-copilot")
+    _regression(source, metadata["upstream"], template, groups, plan, checks["regression"])
     geo = {k.rsplit("-", 1)[0] for k in groups if k.startswith("geo-")}
     require(len(geo) == labels, "Decoded geographic labels differ from upstream")
     counts = stats_for(groups, plan, mapping, geo, index["groups"], totals)
@@ -185,6 +281,8 @@ def audit(folder, run):
         _runtime(source, code)
         require(source.read("source/upstream-meta.json") == dumps(pin)
                 and app.read("data/sources.json") == dumps(metadata), "Mismatched release metadata")
+        require({k: source.getinfo("source/upstream/" + k).file_size for k in INPUTS} == pin.get("bytes"),
+                "Archived input sizes differ from pin")
         for name, sha in expected.items():
             require(_hash(source, name) == sha, "Archived input changed: " + name)
         for name, key in DATA.items():
@@ -192,6 +290,7 @@ def audit(folder, run):
         _providers(app, metadata)
         index = _json(source.read("source/upstream/extensions-index.json"))
         _windows(metadata["selection"], index)
+        _copilot_choices(metadata["selection"])
         checks = _json(app.read("data/checks.json"))
         _material(app, source, metadata, checks, index)
         _coverage(app, metadata, checks)

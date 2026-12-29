@@ -6,9 +6,11 @@ from pathlib import Path
 import tarfile
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tools import extensions as ext
+from tools.audit_bundle import _regression
+from tools.publish import INPUTS
 
 
 def encode(doc):
@@ -34,7 +36,7 @@ def archive(files, fault=None):
     return buf.getvalue()
 
 
-def fixture(fault=None):
+def fixture(fault=None, *, source_extra=None):
     """Reseal the outer receipt even for inconsistent inner metadata."""
     clients, binary, guards, groups, providers, order = {"NOTICES.txt": b"license"}, {}, {}, {}, {}, []
     typed = (fault or "").startswith("shared-exact")
@@ -194,13 +196,26 @@ def fixture(fault=None):
     clients["selections.json"] = encode(selection)
     clients["mrs-providers.yaml"] = encode({"rule-providers": providers})
     core = {k: k for k in ("manifest.json", "policy.json", "catalog.json", "geosite.dat", "geoip.dat",
+                           "tag-index.json", "cn-bgp-provenance.json", "native-coverage.json",
+                           "geodata-mrs.tar.gz", "geodata-srs.tar.gz", "platform-coverage.json",
                            "NOTICES.txt", "SHA256SUMS")}
     feed = {k: "feed-" + k if k in ("NOTICES.txt", "SHA256SUMS") else k
             for k in ("coverage.json", "router.tar.gz", "router-manifest.json", "NOTICES.txt", "SHA256SUMS")}
     hashes = {name: ext.digest(name.encode()) for name in [*core.values(), *feed.values(), "subscriptions.html"]}
     tag = "rules-202612252203-" + hashes["SHA256SUMS"][:12]
     feed_tag = "feeds-" + tag[6:] + "-" + ext.digest(("a"*64 + hashes["feed-SHA256SUMS"]).encode())[:16]
-    source = {"CORE-INDEX.json": b"stale" if fault == "feed" else b"core", "NOTICES.txt": b"license"}
+    source = {"CORE-INDEX.json": b"stale" if fault == "feed" else b"core", "NOTICES.txt": b"license",
+              "build/routing_rules/__init__.py": b"raise RuntimeError('never execute archive code')"}
+    if fault != "missing-services":
+        source["build/policies/public-services.json"] = encode(
+            dict(schema=1, scope="offline-service-regression-only", cases=[]))
+    if fault == "endpoints":
+        proof = "https://docs.example.test/app"
+        source[ext.SERVICE_PATH] = encode(dict(schema=1, scope="offline-service-regression-only", cases=[
+            dict(host="future.test", scope="endpoint", expect="proxy", evidence=proof)]))
+        source[ext.ENDPOINTS_PATH] = encode(dict(schema=1, scope="route-and-dns-only", reviewed="2026-12-29",
+            services=[dict(key="future", default="PfFuture", exact=["future.test"], source=proof)]))
+    source.update(source_extra or {})
     side = {"clients.tar.gz": archive(clients, fault), "source.tar.gz": archive(source)}
     if fault == "truncated":
         side["clients.tar.gz"] = side["clients.tar.gz"][:-4]
@@ -210,6 +225,8 @@ def fixture(fault=None):
                groups=groups, source_commit="b"*40, archives_sha256={k: ext.digest(v) for k, v in side.items()},
                core=dict(canonical_tag=tag, feed_tag=feed_tag, client_checksums_sha256="a"*64,
                          data_checksums_sha256=hashes["feed-SHA256SUMS"], policy_sha256="c"*64))
+    if fault == "archive-refs":
+        doc["archives_sha256"]["clients.tar.gz"] = "0" * 64
     stamp = "extensions-" + tag[6:] + "-" + ext.digest(encode(doc))[:16]
     pinned = f"https://raw.githubusercontent.com/{ext.REPO}/{stamp}/"
     doc.update(tag=stamp, pinned="https://example.invalid/" if fault == "url" else pinned)
@@ -225,7 +242,91 @@ def fixture(fault=None):
     return raw, guards, binary
 
 
+def archived(raw):
+    refs = json.loads(raw["release.json"])["refs"]
+    assets = {k: raw.get(k, k.encode()) for k in INPUTS}
+    pin = dict(tag=refs["canonical"], commit=refs["commit"], feed=refs["feed"], extensions=refs["extensions"],
+               sha256={k: ext.digest(v) for k, v in assets.items()}, bytes={k: len(v) for k, v in assets.items()})
+    source = Mock()
+    source.read.side_effect = lambda name: raw[name.removeprefix("source/upstream/")]
+    return source, pin
+
+
 class ExtensionTests(TestCase):
+    def test_audit_reloads_same_edition_and_compares_the_full_replay(self):
+        raw, _, _ = fixture()
+        source, pin = archived(raw)
+        actual = {"services": {"hosts": 1, "fallback": ["one.test"]}}
+        with patch("tools.audit_bundle.verify", return_value=actual) as replay:
+            _regression(source, pin, "template", {}, [], actual)
+            replay.assert_called_once_with("template", {}, [], ext.inventory(raw)[1]["public_services"], None)
+            with self.assertRaisesRegex(ValueError, "first-hit regression"):
+                _regression(source, pin, "template", {}, [], {"services": {"hosts": 1, "fallback": ["two.test"]}})
+            with self.assertRaisesRegex(ValueError, "identify this release"):
+                _regression(source, dict(pin, commit="0" * 40), "template", {}, [], actual)
+            raw["source.tar.gz"] += b"!"
+            with self.assertRaisesRegex(ValueError, "source.tar.gz"):
+                _regression(source, pin, "template", {}, [], actual)
+            self.assertEqual(replay.call_count, 2)
+
+    def test_audit_checks_each_pin_and_internal_archive_reference(self):
+        source, pin = archived(fixture()[0])
+        for key in ("feed", "extensions"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "identity mismatch"):
+                _regression(source, {**pin, key: pin[key][:-1] + "x"}, "", {}, [], {})
+        for name in INPUTS:
+            pin_bad = dict(pin, sha256={**pin["sha256"], name: "0" * 64})
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "receipt mismatch|release.json"):
+                _regression(source, pin_bad, "", {}, [], {})
+        with self.assertRaisesRegex(ValueError, "Extension index belongs"):
+            _regression(*archived(fixture("archive-refs")[0]), "", {}, [], {})
+
+    def test_endpoint_declaration_forwarded_to_archive_replay(self):
+        raw, _, _ = fixture("endpoints")
+        doc = ext.inventory(raw)[1]
+        self.assertEqual(json.loads(doc["app_endpoints"])["scope"], "route-and-dns-only")
+        with patch("tools.audit_bundle.verify", return_value={}) as replay:
+            _regression(*archived(raw), "template", {}, [], {})
+            replay.assert_called_once_with("template", {}, [], doc["public_services"], doc["app_endpoints"])
+
+    def test_resealed_source_cannot_drop_current_app_declarations(self):
+        proof = "https://docs.example.test/app"
+        for host in ("signalcaptchas.org", "copilot-reports.github.com", "ntfy.sh"):
+            case = dict(host=host, scope="endpoint", expect="proxy", evidence=proof)
+            services = encode(dict(schema=1, scope="offline-service-regression-only", cases=[case]))
+            for edition, reason in ((None, "Missing app endpoint declaration"),
+                                    ("endpoints", "Missing reviewed app endpoints")):
+                raw = fixture(edition, source_extra={ext.SERVICE_PATH: services})[0]
+                with self.subTest(host=host, edition=edition), self.assertRaisesRegex(ValueError, reason):
+                    ext.inventory(raw)
+                with patch("tools.audit_bundle.verify") as replay, self.assertRaisesRegex(ValueError, reason):
+                    _regression(*archived(raw), "template", {}, [], {})
+                replay.assert_not_called()
+
+    def test_old_origin_is_compatible_but_future_hosts_need_matching_evidence(self):
+        case = dict(host="ntfy.sh", scope="origin", expect="proxy", evidence="https://ntfy.sh/")
+        services = encode(dict(schema=1, scope="offline-service-regression-only", cases=[case]))
+        raw = fixture(source_extra={ext.SERVICE_PATH: services})[0]
+        self.assertIsNone(ext.inventory(raw)[1]["app_endpoints"])
+        raw = fixture("endpoints", source_extra={ext.SERVICE_PATH: services})[0]
+        with self.assertRaisesRegex(ValueError, "future.test"):
+            ext.inventory(raw)
+
+    def test_relocated_or_shadow_policy_is_not_an_older_release(self):
+        for path in ("app-endpoints.json", "policies/app-endpoints.json", "v2/build/policies/app-endpoints.json",
+                     "build/policies/APP-ENDPOINTS.json", "public-services.json",
+                     "v2/build/policies/PUBLIC-SERVICES.json"):
+            for edition in (None, "endpoints"):
+                duplicate = edition and path.lower() == ext.ENDPOINTS_PATH
+                reason = "Invalid extension archive entry" if duplicate else "Noncanonical"
+                with self.subTest(path=path, edition=edition), self.assertRaisesRegex(ValueError, reason):
+                    ext.inventory(fixture(edition, source_extra={path: b"{}"})[0])
+        extra = {"licenses/NOTICE": b"terms", "inputs/dlc/data/app-endpoints": b"docs",
+                 "build/policies/another.json": b"{}", "core/legacy/public-services.json.txt": b"text"}
+        for edition in (None, "endpoints"):
+            raw = fixture(edition, source_extra=extra)[0]
+            self.assertEqual(ext.inventory(raw)[1]["app_endpoints"] is not None, edition is not None)
+
     def test_positive_files_preserve_exact_guards_and_shard_selection(self):
         def inventory(fault):
             raw, guards, _ = fixture(fault)
@@ -293,6 +394,8 @@ class ExtensionTests(TestCase):
         self.assertEqual(len(files), 8)
         self.assertTrue(all(k.endswith(".yaml") for k in files))
         self.assertFalse(report["enabled"])
+        self.assertEqual(json.loads(report["public_services"]),
+                         dict(schema=1, scope="offline-service-regression-only", cases=[]))
         self.assertEqual(report["counts"]["validity"], 1)
         self.assertEqual(report["guards"]["ad-guard-cn"]["source"]["sha256"],
                          ext.digest(guards["sing-box/ad-guard-cn.json"]))
@@ -337,7 +440,7 @@ class ExtensionTests(TestCase):
             ext._archive(archive({}) + gzip.compress(bytes(ext.MIB)), set(), ext.MIB)
 
     def test_corrupt_archives_and_catalog(self):
-        for fault in ("count", "orphan", "missing", "provider", "selection", "feed", "clock",
+        for fault in ("count", "orphan", "missing", "provider", "selection", "feed", "missing-services", "clock",
                       "validity", "url", "bad-path", "traversal", "duplicate", "symlink",
                       "appended", "truncated"):
             with self.subTest(fault=fault), self.assertRaises(ValueError):

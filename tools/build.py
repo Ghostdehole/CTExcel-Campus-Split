@@ -20,6 +20,7 @@ from .reachability import reachability
 from .release_rules import decode, digest, read_order, read_pinned, require, unpack
 from .render import render
 from .selection_order import align_options
+from .storage import project_storage
 from .verify import verify
 
 
@@ -28,6 +29,12 @@ def coverage(meta, report):
     rows = [("regional", "地区边界"), ("services", "公共服务"), ("cases", "校园双线与高频业务")]
     if "critical" in stats:  # Reproduce older signed-off archives without this additional breakdown.
         rows.append(("critical", "其中必须显式命中热点的关键服务"))
+    if "app_endpoints" in stats:
+        rows.append(("app_endpoints", "海外应用精确主机"))
+    services = stats["services"]
+    additions = (f"公共服务包含 {services['baseline']} 个固定样本和当批基线外的 {len(services['added'])} 个主机。"
+                 "观察样本只检查是否误拒。未命中域名的主机另列，不计入已确定的热点出口。\n\n"
+                 if "baseline" in services else "")
     inventory = report["availability"]
     priority = report["choice_priority"]
     return f"""# 双线分流覆盖报告
@@ -61,7 +68,7 @@ def coverage(meta, report):
 | --- | ---: | ---: | ---: |
 """ + "".join(f"| {label} | {stats[k]['hosts']} | {stats[k]['explicit']} | {stats[k]['fallback_count']} |\n"
               for k, label in rows) + f"""
-另回放了 {report['addresses']['tested']} 个 IP 与端口样本。首条命中证据见 reachability.json，未显式命中的名单见 checks.json。未知域名通过热点 DNS 解析，随后按地址判断，最终兜底走热点。测试不代表特定校园网络、运营商线路或应用一定可用。
+{additions}另回放了 {report['addresses']['tested']} 个 IP 与端口样本。首条命中证据见 reachability.json，未显式命中的名单见 checks.json。未知域名通过热点 DNS 解析，随后按地址判断，最终兜底走热点。测试不代表特定校园网络、运营商线路或应用一定可用。
 """
 
 
@@ -114,12 +121,14 @@ def assemble(raw, meta, detail, core, run, work, out, cache=None):
     groups.update(ext)
     options = choices(mapping, groups, geo_labels, ext_labels, ext_index, ext_report["groups"])
     options["plan"] = instructions
+    project_storage(groups, options)
     report["availability"] = audit_availability(groups, options)
     report["choice_priority"] = align_options(groups, options)
     print("Verifying domain, network and DNS priority", len(groups), flush=True)
     template = render(tag, groups, instructions)
     require(template.startswith(core_text), "The optional catalog changed active behavior")
-    report["regression"] = verify(template, groups, instructions)
+    report["regression"] = verify(template, groups, instructions, ext_report["public_services"],
+                                  ext_report["app_endpoints"])
     report["addresses"] = check_addresses(template, groups, instructions)
     reach = reachability(groups, instructions)
     report["reachability"] = {k: v for k, v in reach.items() if isinstance(v, int)}

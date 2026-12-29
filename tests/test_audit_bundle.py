@@ -1,12 +1,13 @@
 """Check the archive as a user will receive it. No release API or disk extraction."""
+from copy import deepcopy
 from hashlib import sha256
 from io import BytesIO
 from unittest import TestCase
 from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
-from tools.audit_bundle import (POLICY, _coverage, _decoded_core, _inventory, _policies,
-                                _providers, _restore_template, _runtime, _windows)
+from tools.audit_bundle import (POLICY, _copilot_choices, _coverage, _decoded_core, _developer_shards,
+                                _inventory, _policies, _providers, _restore_template, _runtime, _windows)
 from tools.build import coverage
 from tools.bundle import dumps
 from tools.choices import as_csv
@@ -23,7 +24,90 @@ def package(entries, mode=0o100644):
     return ZipFile(buf, "r")
 
 
+def copilot_choices():
+    core = dict(id="PfGithubCopilot", parts=["pfgithubcopilot"], anchor="", current="hotspot",
+                via=["campus", "hotspot", "reject"])
+    extra = dict(id="ext:ai-copilot", anchor="pfgithubcopilot", current="off", via=["hotspot"],
+                 parts=["ext-ai-copilot-001", "ext-ai-copilot-002"])
+    broad = dict(id="ext:dev-github", anchor="pfgithub", current="off", via=["hotspot"],
+                 parts=["ext-dev-github-001"])
+    return dict(options=[core, extra, broad], aliases=[[core["id"], extra["id"]]],
+                plan=[{"provider": "pfgithubcopilot"}, {"provider": "pfgithub"}])
+
+
 class ArchiveChecks(TestCase):
+    def test_explicit_copilot_conflict_and_github_order_in_zip(self):
+        choices = copilot_choices()
+        core, extra, broad = choices["options"]
+        pair = choices["aliases"][0]
+        _copilot_choices(choices)
+        for edit in (dict(aliases=[]), dict(aliases=[pair, pair]),
+                     dict(aliases=[pair, [core["id"], broad["id"]]]),
+                     dict(options=[core, extra, dict(broad, anchor="pfgithubcopilot")]),
+                     dict(options=[core, extra, dict(broad, current="hotspot")]),
+                     dict(options=[core, dict(extra, anchor="pfgithub"), broad]),
+                     dict(options=[dict(core, via="campus,hotspot,reject"), extra, broad]),
+                     dict(options=[dict(core, current="campus"), extra, broad]),
+                     dict(options=[core, extra, broad, dict(core, id=core["id"].lower())]),
+                     dict(options=[core, broad]), dict(options=[core, extra, broad, broad])):
+            with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, "Copilot"):
+                _copilot_choices({**choices, **edit})
+
+    def test_copilot_pairs_are_two_distinct_known_ids_before_set_comparison(self):
+        choices = copilot_choices()
+        pair = choices["aliases"][0]
+        _copilot_choices(dict(choices, aliases=[pair[::-1]]))
+        for aliases in (None, pair, [pair, pair[::-1]], [[pair[0], *pair]], [dict.fromkeys(pair)],
+                        [pair, [pair[0]]], [pair, [pair[0], pair[0]]], [pair, [pair[0], "unknown"]],
+                        [pair, [pair[0], []]]):
+            with self.subTest(aliases=aliases), self.assertRaisesRegex(ValueError, "Copilot"):
+                _copilot_choices(dict(choices, aliases=aliases))
+
+    def test_copilot_options_must_own_their_ordered_inactive_shards(self):
+        choices = copilot_choices()
+        for row in choices["options"][1:]:
+            parts = row["parts"]
+            for changed in (None, [], parts[0], [parts[0], parts[0]], ["ext-im-signal-001"],
+                            [*parts, None], [*parts, "ext-ai-copilot-004"]):
+                with self.subTest(changed=changed), patch.dict(row, parts=changed), self.assertRaises(ValueError):
+                    _copilot_choices(choices)
+            active = [{"provider": parts[0]}, *choices["plan"]]
+            with self.assertRaises(ValueError):
+                _copilot_choices(dict(choices, plan=active))
+            shared = [*choices["options"], dict(row, id="ext:unrelated")]
+            with self.assertRaises(ValueError):
+                _copilot_choices(dict(choices, options=shared))
+
+    def test_copilot_shards_match_the_index_and_the_archived_classical_bytes(self):
+        choices = copilot_choices()
+        groups, shards = {}, []
+        for key, name in zip(choices["options"][1]["parts"], ["api.example", "+.code.example"]):
+            groups[key] = dict(behavior="domain", payload=[name])
+            body = ("DOMAIN-SUFFIX,code.example\n" if name.startswith("+.") else "DOMAIN,api.example\n").encode()
+            ref = dict(path=f"classical/{key[4:]}.list", bytes=len(body), sha256=sha256(body).hexdigest())
+            shards.append(dict(id=key[4:], part="names", count=1, archive={"classical": ref}))
+        entry = dict(enabled=False, policy="proxy", part="names", count=len(shards), shards=shards)
+        index = {"groups": {"ai-copilot": entry}}
+        _developer_shards(groups, choices, index, "ai-copilot")
+        first = choices["options"][1]["parts"][0]
+        for change in (lambda g, s, e: s["options"][1]["parts"].pop(),
+                       lambda g, s, e: s["options"][1]["parts"].reverse(),
+                       lambda g, s, e: s["options"].append(s["options"][1]),
+                       lambda g, s, e: e.update(shards=[]),
+                       lambda g, s, e: e["shards"].reverse(),
+                       lambda g, s, e: e["shards"][1].update(id=e["shards"][0]["id"]),
+                       lambda g, s, e: e["shards"][0].update(count=True),
+                       lambda g, s, e: e["shards"][0].update(part="ranges"),
+                       lambda g, s, e: e.update(count=1),
+                       lambda g, s, e: g.pop(first),
+                       lambda g, s, e: g.update({"ext-ai-copilot-003": g[first]}),
+                       lambda g, s, e: g[first].update(behavior="classical"),
+                       lambda g, s, e: g[first].update(payload=["new.example"])):
+            providers, selection, group = deepcopy((groups, choices, entry))
+            change(providers, selection, group)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                _developer_shards(providers, selection, {"groups": {"ai-copilot": group}}, "ai-copilot")
+
     def test_policy_copies_are_byte_identical_to_the_router_archive(self):
         blobs = {name + ".json": dumps({"policy": name}) for name in POLICY}
         native = dict(selectors=1, selectors_sha256="a" * 64, srs=1)
@@ -71,7 +155,7 @@ class ArchiveChecks(TestCase):
 
         def replay(items=files, groups=core, stats=counts, instructions=plan):
             with package(items) as source:
-                return _restore_template(source, meta, dict(groups), instructions, stats)
+                return _restore_template(source, meta, dict(groups), instructions, stats)[1]
 
         self.assertEqual(replay(), counts)
         for key, payload in files.items():
@@ -101,6 +185,9 @@ class ArchiveChecks(TestCase):
         body = coverage(meta, checks).encode()
         current = {**checks, "regression": {**checks["regression"], "critical": sample}}
         self.assertIn("其中必须显式命中热点", coverage(meta, current))
+        expanded = dict(sample, hosts=2, explicit=2, baseline=1, added={"host.test": "direct"})
+        self.assertIn("1 个固定样本和当批基线外的 1 个主机",
+                      coverage(meta, dict(current, regression=dict(current["regression"], services=expanded))))
         with package({"data/coverage.md": body}) as app:
             with self.assertRaisesRegex(ValueError, "Coverage"):
                 _coverage(app, meta, current)

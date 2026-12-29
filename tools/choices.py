@@ -161,7 +161,11 @@ def choices(core, groups, geo, extensions, index, slots):
         if not any(name in {s for keys in rules.values() for s in keys} for name in names):
             add("extra:" + key, key, names, via, anchor)
     require(len({r["id"].lower() for r in options}) == len(options), "Duplicate selector")
-    aliases = {**index["aliases"], "PfSteamDownloadCn": "games-steam-download-cn",
+    # Only simultaneous manual picks must agree. This is not a claim of
+    # identical payloads. Copilot's add-on omits telemetry, and dev-github
+    # comes after the dedicated platform, so it remains independently usable.
+    aliases = {**index["aliases"], "PfGithubCopilot": "ai-copilot",
+               "PfSteamDownloadCn": "games-steam-download-cn",
                "PfSteamDownloadWorld": "games-steam-download"}
     ids = {row["id"] for row in options}
     pairs = [[name, "ext:" + key] for name, key in aliases.items() if name in ids and "ext:" + key in ids]

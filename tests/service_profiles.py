@@ -91,7 +91,7 @@ with ZipFile(root.parent / 'dist/source.zip') as source:
     pin = metadata['upstream']
     raw = {k: source.read('source/upstream/' + k) for k in ASSETS}
     require(all(digest(v) == pin['sha256'][k] for k, v in raw.items()), 'Mismatched source.zip')
-    index, _, files, _ = _read(raw)
+    index, _, files, _, _ = _read(raw)
 original = {}
 device_hits = {}
 for group in ('balanced-combined', 'global-pro', 'global-pro-plus', 'cn-app-lite', *devices):

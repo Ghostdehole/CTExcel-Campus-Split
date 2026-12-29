@@ -151,6 +151,24 @@ class ChoiceTests(TestCase):
                  for k, v in self.index["groups"].items()}
         return choices(self.core, self.groups, self.geo, self.extensions, self.index, slots)
 
+    def test_copilot_manual_pair_preserves_independent_github(self):
+        self.core["labels"]["PfGithubCopilot"] = ("Code", "GitHub Copilot")
+        self.core["audit"].append(dict(id="PfGithubCopilot", part="names",
+                                       route="CTExcel热点", emitted=["copilot"]))
+        self.groups["copilot"] = dict(behavior="domain", payload=["ai.example", "usage.example"])
+        self.assertNotIn(["PfGithubCopilot", "ext:ai-copilot"], self.catalog()["aliases"])
+        for key, name in (("ai-copilot", "ai.example"), ("dev-github", "code.example")):
+            self.index["groups"][key] = dict(family="dev", policy="proxy", choices=["default"])
+            self.groups[key] = dict(behavior="domain", payload=[name])
+            self.extensions[key] = [key]
+        result = self.catalog()
+        self.assertEqual([pair for pair in result["aliases"] if "PfGithubCopilot" in pair],
+                         [["PfGithubCopilot", "ext:ai-copilot"]])
+        rows = {r["id"]: r for r in result["options"]}
+        self.assertEqual(rows["PfGithubCopilot"]["current"], "hotspot")
+        self.assertEqual(rows["ext:ai-copilot"]["current"], "off")
+        self.assertEqual(rows["ext:dev-github"]["current"], "off")
+
     def test_off_defaults_safety_order_and_expiry(self):
         result = self.catalog()
         rows = {row["id"]: row for row in result["options"]}

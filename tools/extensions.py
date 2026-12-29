@@ -15,6 +15,7 @@ import zlib
 
 from .fetch_release import REPO, SHA, _check_document, _check_partition, _filename, _get, _json, _receipt
 from .release_rules import MIB, digest, require
+from .verify import app_bindings
 
 GUARDS = ("ad-guard-cn", "ad-guard-world")
 AD_GROUPS = ("balanced-combined", "cn-app-lite", "global-pro", "global-pro-plus")
@@ -24,6 +25,8 @@ BEHAVIOR = {"names": "domain", "ranges": "ipcidr"}
 ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,95}")
 ASSETS = {"release.json", "extensions-index.json", "extensions-SHA256SUMS",
           "extensions-NOTICES.txt", "clients.tar.gz", "source.tar.gz"}
+SERVICE_PATH = "build/policies/public-services.json"
+ENDPOINTS_PATH = "build/policies/app-endpoints.json"
 
 
 def _validated(fn):
@@ -151,7 +154,7 @@ def fetch_guards(raw: dict[str, bytes], cache: Path | None = None) -> dict[str, 
     return _fetch(index, [_ref(s, "sing-box") for s in guards.values()], cache)
 
 
-def _archive(blob, keep, budget, *, shared_budget=0, indexed=None):
+def _archive(blob, keep, budget, *, shared_budget=0, indexed=None, optional=()):
     """Stream once. Retain requested data and ad metadata, never extract paths."""
     # Keep the old limit on ordinary members, padding and the archive trailer.
     # Only the indexed positive-only views of the four ad groups may use extra room.
@@ -192,7 +195,7 @@ def _archive(blob, keep, budget, *, shared_budget=0, indexed=None):
             if indexed and name in indexed:
                 ref = indexed[name]
                 require(item.size == ref["bytes"] and sums[name] == ref["sha256"], "Changed archive file: " + name)
-            if name in ("SHA256SUMS", "ad-exceptions.json") or name in keep or name in AD_EXAMPLES:
+            if name in ("SHA256SUMS", "ad-exceptions.json") or name in keep or name in optional or name in AD_EXAMPLES:
                 found[name] = data
         while tail := tar.fileobj.read(MIB):
             require(not any(tail), "Unexpected data after extension archive")
@@ -322,16 +325,35 @@ def _selection(index, files, sums):
     return sel["order"]
 
 
+@_validated
+def service_sources(blob: bytes, receipt: dict) -> tuple[str, str | None]:
+    """Bind the offline witnesses to the same release. Never import archived code."""
+    require(0 < len(blob) <= 32 * MIB and digest(blob) == receipt["sha256"]["source.tar.gz"],
+            "Incorrect extension asset: source.tar.gz")
+    files, sums = _archive(blob, {"CORE-INDEX.json", "NOTICES.txt", SERVICE_PATH}, 96 * MIB,
+                           optional={ENDPOINTS_PATH})
+    require(sums["CORE-INDEX.json"] == receipt["refs"]["feed_index_sha256"]
+            and sums["NOTICES.txt"] == receipt["sha256"]["extensions-NOTICES.txt"],
+            "Source and feed editions differ")
+    # A relocated or second policy must not masquerade as a pre-declaration
+    # release. Leave unrelated build inputs, core, notices and licenses alone.
+    policies = {p.rsplit("/", 1)[-1]: p for p in (SERVICE_PATH, ENDPOINTS_PATH)}
+    for path in sums:
+        canonical = policies.get(path.rsplit("/", 1)[-1].lower())
+        require(canonical is None or path == canonical, "Noncanonical service policy path: " + path)
+    services = files[SERVICE_PATH].decode("utf-8")
+    endpoints = files[ENDPOINTS_PATH].decode("utf-8") if ENDPOINTS_PATH in files else None
+    app_bindings(services, endpoints)
+    return services, endpoints
+
+
 def _read(raw):
     index, receipt = _index(raw)
     parts, guards = _parts(index)
-    for name, limit in (("source.tar.gz", 32), ("clients.tar.gz", 128), ("extensions-NOTICES.txt", 4)):
+    for name, limit in (("clients.tar.gz", 128), ("extensions-NOTICES.txt", 4)):
         require(0 < len(raw[name]) <= limit * MIB and digest(raw[name]) == receipt["sha256"][name],
                 "Incorrect extension asset: " + name)
-    _, source = _archive(raw["source.tar.gz"], {"CORE-INDEX.json", "NOTICES.txt"}, 96 * MIB)
-    require(source["CORE-INDEX.json"] == receipt["refs"]["feed_index_sha256"]
-            and source["NOTICES.txt"] == digest(raw["extensions-NOTICES.txt"]),
-            "Source and feed editions differ")
+    services = service_sources(raw["source.tar.gz"], receipt)
     indexed = {}
     for key, group in index["groups"].items():
         for part in group["shards"]:
@@ -346,7 +368,7 @@ def _read(raw):
     files, sums = _archive(raw["clients.tar.gz"],
                            yaml_files | {"mrs-providers.yaml", "selections.json", "validity.json",
                                          "NOTICES.txt"}, 384 * MIB, shared_budget=192 * MIB, indexed=indexed)
-    require(sums["NOTICES.txt"] == source["NOTICES.txt"]
+    require(sums["NOTICES.txt"] == receipt["sha256"]["extensions-NOTICES.txt"]
             and {p for p in sums if p.startswith("classical/")} == {p for p in indexed if p.startswith("classical/")}
             and {p for p in sums if p.startswith("classical-yaml/")} == yaml_files,
             "Unindexed classical rule or mismatched notices")
@@ -358,7 +380,7 @@ def _read(raw):
                                       "path": "./" + ref["path"], "format": "mrs"}
     require(_json(files["mrs-providers.yaml"])["rule-providers"] == providers,
             "Incomplete or different MRS provider set")
-    return index, _selection(index, files, sums), files, guards
+    return index, _selection(index, files, sums), files, guards, services
 
 
 HOST = re.compile(r"[a-z0-9_-]{1,63}(?:\.[a-z0-9_-]{1,63})*")
@@ -385,7 +407,7 @@ def _file(part, ref, fmt, behavior):
 @_validated
 def inventory(raw: dict[str, bytes]) -> tuple[dict[str, bytes], dict]:
     """Catalog disabled groups, preserving shard order, expiry and ad-only predicates."""
-    index, order, files, guards = _read(raw)
+    index, order, files, guards, (services, endpoints) = _read(raw)
     output, groups, guard_rows = {}, {}, {}
     native = {k for k in raw if k.startswith("mrs/")}
     supplied_guards = [k for k, g in guards.items() if _ref(g, "sing-box")["path"] in raw]
@@ -424,6 +446,7 @@ def inventory(raw: dict[str, bytes]) -> tuple[dict[str, bytes], dict]:
     report = {k: index[k] for k in ("schema", "enabled", "tag", "source_commit", "aliases",
                                     "exclusive", "platform_before_region", "presets")}
     report.update(canonical_tag=index["core"]["canonical_tag"], groups=groups, guards=guard_rows,
+                  public_services=services, app_endpoints=endpoints,
                   order=list(groups), files=len(output), index_sha256=digest(raw["extensions-index.json"]),
                   notices={"file": "extensions-NOTICES.txt", "sha256": digest(raw["extensions-NOTICES.txt"])},
                   counts={"groups": len(groups), "shards": sum(len(g["shards"]) for g in groups.values()),
@@ -459,7 +482,7 @@ def _inline(part, blob):
 @_validated
 def to_inline(raw: dict[str, bytes]) -> tuple[dict, dict]:
     """Return inactive Mihomo providers and selectable shard IDs, with no network I/O."""
-    index, order, files, guards = _read(raw)
+    index, order, files, guards, _ = _read(raw)
     groups, labels = {}, {}
     for row in order:
         key = row["id"]
