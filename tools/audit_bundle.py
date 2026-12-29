@@ -1,6 +1,7 @@
 """Verify both ZIP inventories, provenance and runnable payload before upload."""
 import argparse
 from hashlib import sha256
+from itertools import combinations
 import json
 from pathlib import Path
 import re
@@ -16,6 +17,7 @@ from .fetch_release import _check_document, _json, _limit, _receipt
 from .publish import INPUTS, _local
 from .release_rules import digest, read_order, require, unpack
 from .render import render
+from .selection_order import matching_packs
 from .storage import project_storage
 from .verify import verify
 
@@ -216,12 +218,13 @@ def _regression(source, pin, template, groups, plan, recorded):
 
 
 def _developer_shards(groups, selection, index, name="dev-github"):
-    """Bind the restored GitHub and Copilot opt-ins to their own indexed names, counts and bytes."""
+    """Bind each reviewed opt-in to its own indexed names, counts and bytes."""
     group = index["groups"].get(name)
-    require(isinstance(group, dict) and group.get("enabled") is False and group.get("policy") == "proxy"
+    policy = "direct" if name == "mesh-tailscale" else "proxy"
+    require(isinstance(group, dict) and group.get("enabled") is False and group.get("policy") == policy
             and group.get("part") == "names" and type(group.get("count")) is int
             and isinstance(group.get("shards"), list) and group["shards"],
-            "Missing or changed GitHub developer extension: " + name)
+            "Missing or changed service extension: " + name)
     shards = group["shards"]
     keys = [f"ext-{name}-{i:03d}" for i in range(1, len(shards) + 1)]
     chosen = [row.get("parts") for row in selection["options"] if row["id"] == "ext:" + name]
@@ -229,14 +232,55 @@ def _developer_shards(groups, selection, index, name="dev-github"):
             and all(isinstance(s, dict) and s.get("id") == k[4:] and s.get("part") == "names"
                     and type(s.get("count")) is int and s["count"] > 0 for k, s in zip(keys, shards))
             and sum(s["count"] for s in shards) == group["count"],
-            "Changed GitHub developer shards: " + name)
+            "Changed service extension shards: " + name)
     for key, shard in zip(keys, shards):
         names = groups[key]["payload"]
         require(groups[key]["behavior"] == "domain" and len(names) == shard["count"],
-                "Changed GitHub developer shard: " + key)
+                "Changed service extension shard: " + key)
         body = "".join(("DOMAIN-SUFFIX," + v[2:] if v.startswith("+.") else "DOMAIN," + v) + "\n"
                        for v in names).encode("ascii")
         _checked(body, _ref(shard, "classical"))
+
+
+def _service_choices(groups, selection, index, priority):
+    """Verify the three-way conflicts from the delivered data, including choices without a Pf pick."""
+    linked, review = matching_packs(groups, selection["options"], index["groups"])
+    require(priority.get("same_packs") == linked and priority.get("same_packs_review") == review,
+            "Changed extension conflict report")
+    families = {pack: (owner, "geosite-" + owner[2:].lower()) for pack, owner in linked.items()}
+    families.update({
+        "ext:ai-copilot": ("PfGithubCopilot", "geosite-github-copilot"),
+        "ext:im-signal": ("PfSignal", "geosite-signal"),
+        "ext:apple-intelligence": ("PfAppleIntelligence", "geosite-apple-intelligence"),
+    })
+    rows = {r["id"]: r for r in selection["options"]}
+    pairs = {frozenset(p) for p in selection["aliases"]}
+    positions = {r["provider"]: i for i, r in enumerate(selection["plan"]) if "provider" in r}
+    for pack, (owner, site) in families.items():
+        require({owner, site, pack} <= rows.keys() and all(frozenset(p) in pairs
+                for p in combinations((owner, site, pack), 2)), "Missing service conflict for " + pack)
+        core, geo, extra = (rows[k] for k in (owner, site, pack))
+        via = "campus" if pack == "ext:mesh-tailscale" else "hotspot"
+        require(core["parts"] == [owner.lower()] and not core["anchor"] and core["current"] == "hotspot"
+                and geo["parts"] == ["geo-" + site + "-domain"] and geo["anchor"] == owner.lower()
+                and geo["current"] == extra["current"] == "off"
+                and extra["via"] == [via] and extra["anchor"] in positions and owner.lower() in positions
+                and positions[extra["anchor"]] <= positions[owner.lower()]
+                and positions.keys().isdisjoint(geo["parts"] + extra["parts"]),
+                "Invalid service order or destinations for " + pack)
+        _developer_shards(groups, selection, index, pack[4:])
+        if pack not in linked:
+            # The three curated app packs overlap with their original GeoSite.
+            # Neither partial member may claim names outside the platform.
+            full, raw, addon = ({v for p in r["parts"] for v in groups[p]["payload"]}
+                                for r in (core, geo, extra))
+            require(all(groups[p]["behavior"] == "domain" for p in core["parts"] + geo["parts"])
+                    and raw & addon and (raw | addon) <= full, "Changed service scope for " + pack)
+            if pack == "ext:apple-intelligence":
+                require("cp4.cloudflare.com" in addon, "Lost Apple Intelligence compute host")
+    require(all(frozenset((broad, choice)) not in pairs for broad in ("PfApple", "geosite-apple")
+                for choice in ("PfAppleIntelligence", "geosite-apple-intelligence", "ext:apple-intelligence")),
+            "Unrelated Apple platform conflict")
 
 
 def _material(app, source, metadata, checks, index):
@@ -249,7 +293,7 @@ def _material(app, source, metadata, checks, index):
     require(app.read("data/bindings.json") == dumps(mapping), "Decoded core and bindings differ")
     template, totals = _restore_template(source, metadata, groups, plan, checks["regression"])
     _developer_shards(groups, metadata["selection"], index)
-    _developer_shards(groups, metadata["selection"], index, "ai-copilot")
+    _service_choices(groups, metadata["selection"], index, checks["choice_priority"])
     _regression(source, metadata["upstream"], template, groups, plan, checks["regression"])
     geo = {k.rsplit("-", 1)[0] for k in groups if k.startswith("geo-")}
     require(len(geo) == labels, "Decoded geographic labels differ from upstream")

@@ -105,6 +105,12 @@ GitHub Actions 的部分制品使用 Azure 存储。为防止同一平台的其�
 
 如果同一服务的原始名单比平台少的仅是经核实的应用主机，两者可以单选或同向选择。相反选择可能让登录、验证和使用分别走两条线路，生成器会停止并提示冲突。请只保留一项，或把两项设为同一出口。此限制只作用于核实过的同服务组合。GitHub 和 Copilot 等不同服务仍可分别选线。
 
+阿里云国际业务优先选 `PfAliyunIntl`。当上游规则包含香港和法兰克福两地的 [OSS 公网双栈入口](https://help.aliyun.com/zh/oss/user-guide/regions-and-endpoints)时，平台同时匹配两个地域的[桶域名](https://help.aliyun.com/zh/oss/user-guide/access-oss-via-bucket-domain-name)。旧批次可能仅识别普通公网入口。生成时会核对两个平台和原始 GeoSite 名单的差异，不会把内网入口、全部 OSS 租户或自定义域名加入此补充。
+
+例如，`PfAppleIntelligence`、`geosite-apple-intelligence` 和 `ext:apple-intelligence` 共享部分主机。要拒绝 Apple Intelligence，请只选 `PfAppleIntelligence=reject`，保留热点扩展关闭。普通 Apple 服务仍可单独选线。
+
+对于来源一致、完整域名条件也相同的已核实组合，例如 Cursor、Docker、Discord 和 Tailscale，三个选项也不能指定不同出口。Tailscale 默认走热点，单选 `ext:mesh-tailscale=campus` 才启用校园网扩展。更新后若旧选择提示冲突，保留需要的那项并重新生成。此前导入的 YAML 不会自动切换。核验结果见 `data/checks.json` 中的 `choice_priority.same_packs` 和 `same_packs_review`。
+
 `data/checks.json` 的 `choice_priority.equivalent` 列出条件完整相同的组合。`same_service` 列出额外保留冲突检查的同服务子集。`same_service_review` 记录当前内容无法确认的关系。每次更新都会重新比对本批名单和应用端点声明。
 
 ## 如何核对覆盖

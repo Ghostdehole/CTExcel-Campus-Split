@@ -93,6 +93,77 @@ class SelectionOrder(TestCase):
         self.assertIn(frozenset(("ext:declared", "geosite-one")), pairs)
         self.assertFalse(any("geosite-part" in pair for pair in pairs))
 
+    @staticmethod
+    def oss_fixture(left=(), right=(), *, raw_left=(), raw_right=()):
+        # Aliyun is the earlier child. Alibaba retains a separate native
+        # witness so coverage can still move the parent's GeoSite correctly.
+        groups = {k: dict(behavior="domain", payload=[k + ".test"]) for k in ("pfsteamdownloadcn", "end")}
+        exact = ["endpoint.oss.test"]
+        platform, selector = "PfAlibabaIntl", "PfAliyunIntl"
+        options = []
+        for key, owner, extra, raw in (("alibaba", platform, left, raw_left), ("aliyun", selector, right, raw_right)):
+            common = [key + ".test", "+.oss-cn-hongkong.aliyuncs.com"]
+            groups[owner.lower()] = dict(behavior="domain", payload=common + exact + list(extra))
+            groups[key] = dict(behavior="domain", payload=common + list(raw))
+            options.extend([dict(id=owner, parts=[owner.lower()], anchor=""),
+                            dict(id="geosite-" + key + "@!cn", parts=[key], anchor="end")])
+        plan = [dict(provider=k, lookup=False) for k in ("pfsteamdownloadcn", selector.lower(), platform.lower(), "end")]
+        doc = dict(schema=1, scope="route-and-dns-only", reviewed="2026-12-29", services=[
+            dict(key="service", default=platform, selector=selector, exact=exact, source="https://oss.test/")])
+        return groups, dict(plan=plan, options=options, aliases=[]), json.dumps(doc)
+
+    def test_oss_recovery_keeps_legacy_and_independent_geosite_adoption(self):
+        regions = ["+.cn-hongkong.oss.aliyuncs.com", "+.eu-central-1.oss.aliyuncs.com"]
+        owners = {"geosite-alibaba@!cn": "PfAlibabaIntl", "geosite-aliyun@!cn": "PfAliyunIntl"}
+        for left, right, geo_left, geo_right in (
+            ([], [], [], []),
+            (regions, regions, [], []), (regions, regions, regions[:1], regions[1:]),
+            (regions, regions, regions, []), (regions, regions, regions, regions),
+            (regions, regions, regions + ["endpoint.oss.test"], regions),
+            (regions, regions, regions + ["endpoint.oss.test"], regions + ["endpoint.oss.test"]),
+        ):
+            with self.subTest(left=left, right=right, geo_left=geo_left, geo_right=geo_right):
+                groups, selection, doc = self.oss_fixture(left, right, raw_left=geo_left, raw_right=geo_right)
+                original = deepcopy((groups, selection["plan"]))
+                result = align_options(groups, selection, app_endpoints=doc)
+                self.assertEqual((groups, selection["plan"]), original)
+                self.assertEqual(set(result["same_service_review"]) & owners.keys(), set())
+                self.assertEqual({tuple(pair) for pair in selection["aliases"]}, {(p, s) for s, p in owners.items()})
+                for site, owner in owners.items():
+                    geo = groups["alibaba" if owner == "PfAlibabaIntl" else "aliyun"]["payload"]
+                    expected = "equivalent" if "endpoint.oss.test" in geo else "same_service"
+                    self.assertEqual(result[expected].get(site), owner)
+                    self.assertNotIn(site, result["same_service" if expected == "equivalent" else "equivalent"])
+
+    def test_oss_rejects_partial_copies_and_unreviewed_scope(self):
+        regions = ["+.cn-hongkong.oss.aliyuncs.com", "+.eu-central-1.oss.aliyuncs.com"]
+        for left, right in ((regions, []), ([], regions), (regions[:1], regions[:1]),
+                            (regions[:1], regions[1:]), (regions, regions[:1]), (regions, regions * 2)):
+            with self.subTest(left=left, right=right), self.assertRaisesRegex(ValueError, "regional OSS"):
+                groups, selection, doc = self.oss_fixture(left, right)
+                align_options(groups, selection, app_endpoints=doc)
+        for value in ("+.oss.aliyuncs.com", "+.aliyuncs.com", "+.us-west-1.oss.aliyuncs.com",
+                      "cn-hongkong.oss.aliyuncs.com", "+.bucket.cn-hongkong.oss.aliyuncs.com"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "regional OSS"):
+                groups, selection, doc = self.oss_fixture(regions + [value], regions)
+                align_options(groups, selection, app_endpoints=doc)
+        # Native adoption cannot hide a missing peer, even if both sites
+        # already qualify for the ordinary content-equivalence fast path.
+        for adopted in (regions[:1], regions):
+            groups, selection, doc = self.oss_fixture(adopted, [], raw_left=adopted + ["endpoint.oss.test"],
+                                                       raw_right=["endpoint.oss.test"])
+            with self.assertRaisesRegex(ValueError, "regional OSS"):
+                align_options(groups, selection, app_endpoints=doc)
+        groups, selection, doc = self.oss_fixture(["+.oss.aliyuncs.com"], ["+.oss.aliyuncs.com"])
+        result = align_options(groups, selection, app_endpoints=doc)
+        self.assertTrue({"geosite-aliyun@!cn", "geosite-alibaba@!cn"} <= result["same_service_review"].keys())
+        self.assertEqual(selection["aliases"], [])
+        groups, selection, doc = service_fixture()
+        groups["pfsignal"]["payload"].extend(regions)
+        result = align_options(groups, selection, app_endpoints=json.dumps(doc))
+        self.assertIn("geosite-signal", result["same_service_review"])
+        self.assertNotIn("geosite-signal", result["same_service"])
+
     def test_same_service_conflicts_include_the_independent_extension_without_equating_payloads(self):
         for platform, site, extra in (("PfSignal", "geosite-signal", "ext:im-signal"),
                                       ("PfGithubCopilot", "geosite-github-copilot", "ext:ai-copilot")):
@@ -170,3 +241,61 @@ class SelectionOrder(TestCase):
         groups["ads"].update(behavior="classical", payload=[r"DOMAIN-REGEX,^a\.service\.example$"])
         with self.assertRaisesRegex(ValueError, "No first-match sample"):
             align_options(groups, obj)
+
+    def test_matching_packs_add_conflicts_after_insertion_without_changing_order(self):
+        for owner, pack, source in (
+            ("PfCursor", "ai-cursor", dict(community=["cursor"])),
+            ("PfOnedrive", "brand-onedrive", dict(core=["PfOnedrive"])),
+            ("PfTailscale", "mesh-tailscale", dict(family="mesh", probe="controlplane.tailscale.com",
+                                                   source="https://tailscale.com/kb/1082/firewall-ports")),
+        ):
+            site, extra = "geosite-" + owner[2:].lower(), "ext:" + pack
+            groups, selection, _ = service_fixture(owner, site, extra)
+            selection["aliases"] = []
+            direct = owner == "PfTailscale"
+            selection["options"][2].update(current="off", via=["campus" if direct else "hotspot"])
+            groups["raw"]["payload"] = list(reversed(groups["pack"]["payload"]))
+            record = dict(part="names", policy="direct" if direct else "proxy", enabled=False, community=[], core=[])
+            record.update(source)
+            baseline = deepcopy(selection)
+            align_options(groups, baseline)
+            result = align_options(groups, selection, extension_groups={pack: record})
+            self.assertEqual(result["same_packs"], {extra: owner})
+            self.assertNotIn(extra, result["same_packs_review"])
+            self.assertEqual(selection["plan"], baseline["plan"])
+            self.assertEqual(selection["options"], baseline["options"])
+            self.assertEqual({frozenset(p) for p in selection["aliases"]},
+                             {frozenset((owner, site)), frozenset((owner, extra)), frozenset((site, extra))})
+
+    def test_pack_identity_requires_reviewed_source_and_complete_typed_equality(self):
+        for change in ("unreviewed", "another-source", "shared-source", "different-policy", "wrong-via",
+                       "partial", "duplicate", "geo-diverged", "additional-range"):
+            pack = "unrelated" if change == "unreviewed" else "ai-cursor"
+            groups, selection, _ = service_fixture("PfCursor", "geosite-cursor", "ext:" + pack)
+            selection["aliases"] = []
+            selection["options"][2].update(current="off", via=["hotspot"])
+            groups["raw"]["payload"] = groups["pack"]["payload"].copy()
+            record = dict(part="names", policy="proxy", enabled=False, community=["cursor"], core=[])
+            if change == "another-source":
+                record["community"] = ["other"]
+            elif change == "shared-source":
+                record["core"] = ["PfOther"]
+            elif change == "different-policy":
+                record["policy"] = "direct"
+            elif change == "wrong-via":
+                selection["options"][2]["via"] = ["campus"]
+            elif change == "partial":
+                groups["pack"]["payload"].pop()
+            elif change == "duplicate":
+                groups["pack"]["payload"].append("legacy.other.test")
+            elif change == "geo-diverged":
+                groups["raw"]["payload"].pop()
+            elif change == "additional-range":
+                groups["range"] = dict(behavior="ipcidr", payload=["192.0.2.0/24"])
+                selection["options"][0]["parts"].append("range")
+            with self.subTest(change=change):
+                result = align_options(groups, selection, extension_groups={pack: record})
+                self.assertEqual(result["same_packs"], {})
+                self.assertFalse(any("ext:" + pack in p for p in selection["aliases"]))
+                if change != "unreviewed":
+                    self.assertIn("ext:" + pack, result["same_packs_review"])

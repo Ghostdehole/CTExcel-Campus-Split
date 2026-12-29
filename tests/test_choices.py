@@ -169,6 +169,20 @@ class ChoiceTests(TestCase):
         self.assertEqual(rows["ext:ai-copilot"]["current"], "off")
         self.assertEqual(rows["ext:dev-github"]["current"], "off")
 
+    def test_apple_intelligence_does_not_restrict_the_whole_apple_platform(self):
+        for key in ("PfApple", "PfAppleIntelligence"):
+            self.core["labels"][key] = ("Apple", key)
+            self.core["audit"].append(dict(id=key, part="names", route="CTExcel热点", emitted=[key.lower()]))
+            self.groups[key.lower()] = dict(behavior="domain", payload=["cp4.cloudflare.com", key.lower()+".test"])
+        key = "apple-intelligence"
+        self.index["groups"][key] = dict(family="apple", policy="proxy", choices=["default", "hy2"])
+        self.groups[key] = dict(behavior="domain", payload=["cp4.cloudflare.com"])
+        self.extensions[key] = [key]
+        catalog = self.catalog()
+        self.assertEqual([p for p in catalog["aliases"] if "ext:apple-intelligence" in p],
+                         [["PfAppleIntelligence", "ext:apple-intelligence"]])
+        self.assertEqual(next(r for r in catalog["options"] if r["id"] == "ext:apple-intelligence")["current"], "off")
+
     def test_off_defaults_safety_order_and_expiry(self):
         result = self.catalog()
         rows = {row["id"]: row for row in result["options"]}

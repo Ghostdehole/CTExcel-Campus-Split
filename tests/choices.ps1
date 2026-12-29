@@ -268,7 +268,7 @@ function Test-ChoiceAppOverlaps {
         PfAlibabaIntl       = @('geosite-alibaba@!cn')
         PfAliyunIntl        = @('geosite-aliyun@!cn')
         PfApple             = @('geosite-apple')
-        PfAppleIntelligence = @('geosite-apple-intelligence')
+        PfAppleIntelligence = @('geosite-apple-intelligence','ext:apple-intelligence')
         PfAzure             = @('geosite-azure')
         PfChinamobileIntl   = @('geosite-chinamobile@!cn')
         PfGithubCopilot     = @('geosite-github-copilot','ext:ai-copilot')
@@ -332,7 +332,7 @@ function Test-ChoiceAppOverlaps {
             }
             for ($j = $i + 1; $j -lt $family.Count; $j++) {
                 $right = $family[$j]
-                # Copilot's GeoSite and extension overlap without either containing the other.
+                # The Copilot and Apple Intelligence packs overlap only part of the original GeoSite.
                 Assert-Choice ($payload[$left].Overlaps($payload[$right])) "Review disjoint options $left / $right"
                 $same = $split = 0
                 foreach ($a in $options[$left].via) {
@@ -353,6 +353,35 @@ function Test-ChoiceAppOverlaps {
         }
     }
     Write-Host "Reviewed app choices - $singles single, $aligned aligned, $blocked conflicts rejected"
+
+    # Reuse one header per allowed uplink for identical three-way sets.
+    $batches = @{ campus=@(); hotspot=@() }
+    $linked = $checks.choice_priority.same_packs
+    Assert-Choice ($null -ne $linked) 'Missing reviewed extension groups'
+    $related = $rejected = 0
+    foreach ($entry in $linked.PSObject.Properties) {
+        $pack = $entry.Name
+        $owner = $entry.Value
+        $site = 'geosite-' + $owner.Substring(2).ToLowerInvariant()
+        $items = Get-AppChoiceTerms $pack
+        $via = if ($pack -eq 'ext:mesh-tailscale') { 'campus' } else { 'hotspot' }
+        Assert-Choice (($options[$pack].via -join ',') -ceq $via) "Unexpected choice for $pack"
+        foreach ($other in $owner,$site) {
+            Assert-Choice ($items.SetEquals((Get-AppChoiceTerms $other))) "Changed exact coverage $pack / $other"
+            foreach ($otherVia in $options[$other].via) {
+                if ($otherVia -ne $via) {
+                    Assert-ChoiceRejected "$pack=$via,$other=$otherVia" '同一服务'
+                    $rejected++
+                }
+            }
+        }
+        $batches[$via] += @($owner,$site,$pack)
+        $related++
+    }
+    foreach ($via in 'campus','hotspot') {
+        if ($batches[$via].Count) { Assert-AppChoice $batches[$via] $batches[$via] $via }
+    }
+    Write-Host "Matched extension choices - $related triples, $rejected conflicts rejected"
 }
 
 function Test-ChoicePriority {

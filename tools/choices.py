@@ -162,9 +162,10 @@ def choices(core, groups, geo, extensions, index, slots):
             add("extra:" + key, key, names, via, anchor)
     require(len({r["id"].lower() for r in options}) == len(options), "Duplicate selector")
     # Only simultaneous manual picks must agree. This is not a claim of
-    # identical payloads. Copilot's add-on omits telemetry, and dev-github
-    # comes after the dedicated platform, so it remains independently usable.
+    # identical payloads. Copilot and Apple Intelligence each have a narrower
+    # add-on. Their broader GitHub and Apple platforms remain independent.
     aliases = {**index["aliases"], "PfGithubCopilot": "ai-copilot",
+               "PfAppleIntelligence": "apple-intelligence",
                "PfSteamDownloadCn": "games-steam-download-cn",
                "PfSteamDownloadWorld": "games-steam-download"}
     ids = {row["id"] for row in options}

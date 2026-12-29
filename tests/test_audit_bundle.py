@@ -7,11 +7,13 @@ from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
 from tools.audit_bundle import (POLICY, _copilot_choices, _coverage, _decoded_core, _developer_shards,
-                                _inventory, _policies, _providers, _restore_template, _runtime, _windows)
+                                _inventory, _policies, _providers, _restore_template, _runtime, _service_choices,
+                                _windows)
 from tools.build import coverage
 from tools.bundle import dumps
 from tools.choices import as_csv
 from tools.render import render
+from tools.selection_order import matching_packs
 
 
 def package(entries, mode=0o100644):
@@ -107,6 +109,58 @@ class ArchiveChecks(TestCase):
             change(providers, selection, group)
             with self.subTest(change=change), self.assertRaises(ValueError):
                 _developer_shards(providers, selection, {"groups": {"ai-copilot": group}}, "ai-copilot")
+
+    def test_archive_checks_every_family_pair_and_the_direct_mesh_overlay(self):
+        groups, records = {}, {}
+        selection = dict(options=[], aliases=[], plan=[dict(provider="early")])
+        for owner, site, name in (("PfGithubCopilot", "github-copilot", "ai-copilot"),
+                                  ("PfSignal", "signal", "im-signal"),
+                                  ("PfTailscale", "tailscale", "mesh-tailscale"),
+                                  ("PfAppleIntelligence", "apple-intelligence", "apple-intelligence")):
+            key, label, pack = owner.lower(), "geosite-" + site, "ext:" + name
+            raw, part = "geo-" + label + "-domain", name + "-001"
+            names = ["cp4.cloudflare.com"] if name == "apple-intelligence" else [site + ".test"]
+            for provider in (key, raw, "ext-" + part):
+                groups[provider] = dict(behavior="domain", payload=names.copy())
+            body = ("DOMAIN," + names[0] + "\n").encode()
+            ref = dict(path="classical/" + part + ".list", sha256=sha256(body).hexdigest(), bytes=len(body))
+            shard = dict(id=part, count=1, part="names", archive={"classical": ref})
+            direct = name == "mesh-tailscale"
+            records[name] = dict(part="names", count=1, enabled=False, policy="direct" if direct else "proxy",
+                                 shards=[shard])
+            if direct:
+                records[name].update(core=[], community=[], family="mesh", probe="controlplane.tailscale.com",
+                                     source="https://tailscale.com/kb/1082/firewall-ports")
+            selection["plan"].append(dict(provider=key))
+            selection["options"].extend([
+                dict(id=owner, parts=[key], anchor="", current="hotspot"),
+                dict(id=label, parts=[raw], anchor=key, current="off"),
+                dict(id=pack, parts=["ext-" + part], anchor="early", current="off",
+                     via=["campus" if direct else "hotspot"])])
+            selection["aliases"].extend([[owner, label], [owner, pack], [label, pack]])
+        linked, review = matching_packs(groups, selection["options"], records)
+        self.assertEqual(linked, {"ext:mesh-tailscale": "PfTailscale"})
+        priority = dict(same_packs=linked, same_packs_review=review)
+
+        def audit():
+            _service_choices(groups, selection, {"groups": records}, priority)
+
+        audit()
+        pairs = selection["aliases"]
+        for i in range(len(pairs)):
+            with self.subTest(pair=pairs[i]), patch.dict(selection, aliases=pairs[:i]+pairs[i+1:]), \
+                    self.assertRaisesRegex(ValueError, "Missing service conflict"):
+                audit()
+        with patch.dict(selection, aliases=pairs + [["PfApple", "ext:apple-intelligence"]]), \
+                self.assertRaisesRegex(ValueError, "Unrelated Apple"):
+            audit()
+        with patch.dict(selection["options"][-1], current="hotspot"), self.assertRaises(ValueError):
+            audit()
+        with patch.dict(records["mesh-tailscale"], policy="proxy"), self.assertRaises(ValueError):
+            audit()
+        with patch.dict(groups["geo-geosite-apple-intelligence-domain"], payload=["other.test"]), \
+                self.assertRaisesRegex(ValueError, "Changed service scope"):
+            audit()
 
     def test_policy_copies_are_byte_identical_to_the_router_archive(self):
         blobs = {name + ".json": dumps({"policy": name}) for name in POLICY}
