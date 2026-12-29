@@ -2,6 +2,7 @@
 from hashlib import sha256
 from io import BytesIO
 import json
+import re
 from pathlib import Path
 import tarfile
 from unittest import TestCase
@@ -93,6 +94,40 @@ class InlineGeoTests(TestCase):
                 with self.subTest(size=len(raw[ARCHIVE])), self.assertRaises(ValueError):
                     to_inline(raw, Path("."))
         decode.assert_not_called()
+
+    def test_geosite_keywords_remain_literal_substrings(self):
+        label = "geosite-category-ads-all"
+        tokens = ["-ad.sm.cn", "-ad.video.yximgs.com", "-ad.wtzw.com",
+                  "-be-pack-sign.pglstatp-toutiao.com"]
+        data = archive({label: ["domain", "residual"]}, members={label: 5})
+        values = [{"domain": "fixture.example"}, {"domain_keyword": tokens}]
+        with patch("tools.inline_geo.release_rules.decode", return_value={label + ".srs": values}):
+            groups, labels = to_inline(data, Path("."))
+        domain, classical = labels[label]
+        self.assertEqual(groups[domain]["payload"], ["fixture.example"])
+        expressions = groups[classical]["payload"]
+        self.assertEqual(len(expressions), len(tokens))
+        for token in tokens:
+            pattern = token.replace(".", r"\.")
+            self.assertIn("DOMAIN-REGEX," + pattern, expressions)
+            for name in (token, "cdn" + token, "cdn" + token + ".example",
+                         token.lstrip("-"), "cdn" + token.replace(".", "x", 1)):
+                self.assertEqual(bool(re.search(pattern, name)), token in name)
+
+    def test_keyword_projection_rejects_unsafe_terms_and_wrong_providers(self):
+        for value in ("", ".*", "ad?", "x,y", "upper.CN", "a\nb", "x'other", "a" * 64,
+                      "a..b", "中文", "----", [], 1):
+            with self.subTest(value=value), patch("tools.inline_geo.release_rules.decode",
+                    return_value={"geosite-demo.srs": [{"domain_keyword": value}]}):
+                with self.assertRaises(ValueError):
+                    to_inline(archive({"geosite-demo": ["residual"]}), Path("."))
+        for label in ("geoip-demo", "geosite-demo"):
+            with self.subTest(label=label), patch("tools.inline_geo.release_rules.decode",
+                    return_value={label + ".srs": [{"domain_keyword": "-ad.sm.cn"}]}):
+                with self.assertRaises(ValueError):
+                    to_inline(archive({label: ["domain"]}), Path("."))
+        with self.assertRaises(ValueError):
+            convert_name("domain_keyword", "unapproved")
 
     def test_lossy_or_malformed_rules_are_rejected(self):
         raw = archive({"geosite-demo": ["domain"]})

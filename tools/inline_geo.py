@@ -6,7 +6,7 @@ import re
 
 from . import geodata, release_rules
 from .fetch_release import _json
-from .project import convert_name, values
+from .project import HOST, convert_name, values
 from .release_rules import require
 
 
@@ -43,7 +43,8 @@ def _split(label, rows):
     for rule in rows:
         require(isinstance(rule, dict) and len(rule) == 1, "Unsupported GeoData rule: " + label)
         kind, data = next(iter(rule.items()))
-        require((kind == "ip_cidr") if ip else kind in ("domain", "domain_suffix", "domain_regex"),
+        require((kind == "ip_cidr") if ip else kind in (
+            "domain", "domain_suffix", "domain_regex", "domain_keyword"),
                 "Unexpected GeoData matcher in " + label)
         entries = values(data)
         require(entries and all(isinstance(value, str) and value for value in entries),
@@ -51,6 +52,13 @@ def _split(label, rows):
         for value in entries:
             if ip:
                 parts["ipcidr"].add(str(ip_network(value)))
+            elif kind == "domain_keyword":
+                # This optional catalog shares the route/DNS regex evaluator. A
+                # keyword is a literal substring, not an apex, suffix or pattern.
+                require(len(value) <= 253 and HOST.fullmatch(value) and re.search(r"[a-z0-9]", value),
+                        "Unsafe GeoSite keyword in " + label)
+                behavior, entry = convert_name("domain_regex", value.replace(".", r"\."))
+                parts[behavior].add(entry)
             else:
                 behavior, entry = convert_name(kind, value)
                 parts[behavior].add(entry)

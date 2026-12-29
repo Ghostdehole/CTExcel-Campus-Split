@@ -274,13 +274,26 @@ function Test-ChoiceLineEndings([string]$Text) {
 function Test-ChoiceServiceGuards {
     # Replay the generated header against the same inline payloads checked by Test-ChoicePayloads.
     $probe = $header + "rule-providers:`n"
-    $rules = 'ext:balanced-combined=reject,ext:phishing-active=reject'
+    $feeds = 'ext:balanced-combined','ext:phishing-active'
+    $rules = ($feeds | ForEach-Object { "$_=reject" }) -join ','
+    $manual = "$rules,PfAdobe=campus,PfZoho=campus"
     $devices = $rules + ',ext:native-xiaomi=reject,ext:native-huawei=reject,ext:native-tiktok-extended=reject'
+    # Replay the same user choices at the later expiry, regardless of which feed ends first.
+    $expiredManual = Select-CTExcelProfile $probe $selection $manual -Now $bothExpired `
+        -WarningVariable notices -WarningAction SilentlyContinue
+    Assert-Choice ($notices.Count -eq $feeds.Count) 'Unexpected manual expiry warning count'
+    foreach ($id in $feeds) {
+        $expired = @($notices | Where-Object { $_.Message.StartsWith("$id 已过期", [StringComparison]::Ordinal) })
+        Assert-Choice ($expired.Count -eq 1) "Expected one manual expiry warning for $id"
+    }
     $heads = [ordered]@{
         default = $header
         enhanced = Select-CTExcelProfile $probe $selection $rules -Now $fresh -WarningAction SilentlyContinue
         expired = Select-CTExcelProfile $probe $selection 'ext:balanced-combined=reject' -Now $balanced -WarningAction SilentlyContinue
-        manual = Select-CTExcelProfile $probe $selection "$rules,PfAdobe=campus" -Now $fresh -WarningAction SilentlyContinue
+        manual = Select-CTExcelProfile $probe $selection $manual -Now $fresh -WarningAction SilentlyContinue
+        adobe_only = Select-CTExcelProfile $probe $selection "$rules,PfAdobe=campus" -Now $fresh -WarningAction SilentlyContinue
+        zoho_only = Select-CTExcelProfile $probe $selection "$rules,PfZoho=campus" -Now $fresh -WarningAction SilentlyContinue
+        manual_expired = $expiredManual
         plus = Select-CTExcelProfile $probe $selection 'ext:global-pro-plus=reject' -Now $fresh -WarningAction SilentlyContinue
         phishing = Select-CTExcelProfile $probe $selection 'ext:phishing-active=reject' -Now $fresh -WarningAction SilentlyContinue
         devices = Select-CTExcelProfile $probe $selection $devices -Now $fresh -WarningAction SilentlyContinue
@@ -356,7 +369,15 @@ foreach ($id in 'geosite-youtube','geoip-telegram','geosite-category-stun') {
 }
 $balanced = Get-ChoiceUtc $options['ext:balanced-combined'].expires
 $phishing = Get-ChoiceUtc $options['ext:phishing-active'].expires
-$fresh = ($balanced,$phishing | Sort-Object | Select-Object -First 1).AddSeconds(-1)
+$balancedStart = Get-ChoiceUtc $options['ext:balanced-combined'].source_utc
+$phishingStart = Get-ChoiceUtc $options['ext:phishing-active'].source_utc
+$firstExpiry,$bothExpired = $balanced,$phishing | Sort-Object
+$latestStart = ($balancedStart,$phishingStart | Sort-Object | Select-Object -Last 1)
+Assert-Choice ($latestStart -lt $firstExpiry) (
+    'No common UTC validity window for ext:balanced-combined [{0:o}, {1:o}) and ext:phishing-active [{2:o}, {3:o})' -f
+    $balancedStart,$balanced,$phishingStart,$phishing)
+$fresh = $firstExpiry.AddSeconds(-1)
+if ($fresh -lt $latestStart) { $fresh = $latestStart }
 # Some JSON parsers return a UTC DateTime, others return the original ISO string.
 # The first expiry must still be active one second before the cut-off and inactive at it.
 if ($phishing -le $balanced) {

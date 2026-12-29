@@ -1,5 +1,5 @@
 {
-  "source": "https://github.com/Ghostdehole/routing-rules/blob/237a452ff3ca205f9709cf0f50309844f80a4256/policies/public-services.json",
+  "source": "https://github.com/Ghostdehole/routing-rules/blob/a4974def5439985248d49dbd0ff8e447d335d779/policies/public-services.json",
   "direct": [
     "10010.com",
     "10086.cn",
@@ -316,6 +316,9 @@
     "albert.apple.com",
     "alipayhk.com",
     "amplitude.zendesk.com",
+    "analytics.zoho.com",
+    "analytics.zoho.eu",
+    "analytics.zoho.in",
     "antigravity.google",
     "api-global.netflix.com",
     "api.anthropic.com",

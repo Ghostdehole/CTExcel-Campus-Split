@@ -244,7 +244,7 @@ def verify(template: str, groups: dict, instructions: list) -> dict:
                               decisions=len(data["decisions"]), boundaries=len(data["boundaries"]))
     services = json.loads((TESTS / "services.json").read_bytes())
     sample = {host: (target, None) for key, target in DIRECTIONS.items() for host in services[key]}
-    require(len(sample) == sum(len(services[k]) for k in DIRECTIONS) >= 682,
+    require(len(sample) == sum(len(services[k]) for k in DIRECTIONS) >= 685,
             "Incomplete or duplicated service cases")
     report["services"] = _replay(program, sample)
     rows = json.loads((TESTS / "cases.json").read_bytes())
