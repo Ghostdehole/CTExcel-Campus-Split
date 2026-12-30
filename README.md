@@ -57,6 +57,10 @@
 
 平台选项修改原位置。扩展按同版 `selections.json` 指定的顺序插入，同时保护校内、微信和解析规则。地区集合通常位于具体服务之后。优先级由第一条命中的规则决定，和 `Choices.txt` 的行序无关。广告例外只解除对应的广告命中，不强制改出口，也不豁免独立威胁拦截。
 
+**石头科技和 Suno**　校园版的 `reviewed-cn` 优先处理 `roborock.cn`、`roborock.com`、`rockrobo.cn`、`rockrobo.com` 及其子域。这些请求走校园网和校园公共 DNS。桌面完整版可以手选平台覆盖地区规则。校园版手选 `PfRoborock` 或 `geosite-roborock` 只改变其余 7 个后缀的出口，即使选择 `reject`，上述四项仍走校园网。
+
+这 7 个后缀和 Suno 的 `suno.ai`、`suno.com` 默认走热点。Suno 可用 `PfSuno` 或 `geosite-suno` 单独切换。旧规则包可能没有这两组。新版可在 `data/checks.json` 的 `regression.platform_regions` 核对根域和子域的回放结果。
+
 **如何验证广告例外**　以 `assets.adobe.com` 和 `secure.na2.adobesign.com` 为例。启用三合一后，这两个主机仍跟随 `PfAdobe`。手选 `PfAdobe=campus` 后，流量和 DNS 一起改走校园网。例外只匹配完整主机名，子域仍按原规则判断。生成器使用同批原始分片与精确例外。归档里的 `shared/` 供其他客户端使用，校园版无需另行导入。
 
 **启用设备过滤前**　小米、华为和 TikTok 扩展有独立的拒绝规则，可能影响推送、内容或授权服务。广告例外不会覆盖这些开关。构建时会对照同批原始分片，检查额外开启设备过滤前后的路由、DNS 和 Fake-IP。默认安装保留原选择。

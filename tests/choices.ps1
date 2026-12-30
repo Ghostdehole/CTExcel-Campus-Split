@@ -277,6 +277,16 @@ function Test-ChoiceAppOverlaps {
         PfSignal            = @('geosite-signal','ext:im-signal')
         PfXbox              = @('geosite-xbox')
     }
+    # A current replay requires both pairs, even if a whole option pair was lost.
+    $regional = @('PfRoborock','PfSuno')
+    if ($null -ne $checks.regression.platform_regions) {
+        foreach ($platform in $regional) {
+            $site = 'geosite-' + $platform.Substring(2).ToLowerInvariant()
+            Assert-Choice ($options[$platform].current -eq 'hotspot' -and -not $options[$platform].anchor -and
+                $options[$site].current -eq 'off' -and $options[$site].anchor -ceq $platform.ToLowerInvariant()) "Unexpected regional choice $platform"
+            $families[$platform] = @($site)
+        }
+    }
     $probe = $header + "rule-providers:`n"
     $targets = @{ hotspot='CTExcel热点'; campus='校园网'; reject='REJECT' }
     $servers = @{ hotspot='roaming'; campus='campus_public'; reject='blocked' }
@@ -299,6 +309,15 @@ function Test-ChoiceAppOverlaps {
     function Assert-AppChoice([string[]]$Family, [string[]]$Picks, [string]$Via) {
         $rules = ($Picks | ForEach-Object { "$_=$Via" }) -join ','
         $head = Select-CTExcelProfile -Template $probe -Selection $selection -Rules $rules -Now $fresh -Rebuild -WarningAction Stop
+        if ($Family[0] -cin $regional) {
+            $order = @('reviewed-cn')
+            if ($Family[1] -cin $Picks) { $order += $options[$Family[1]].parts }
+            $order += @($Family[0].ToLowerInvariant(),'hong-kong')
+            Assert-ChoiceOrder $head $order
+            Assert-Choice ($head.Contains("  - RULE-SET,reviewed-cn,校园网`n") -and
+                $head.Contains("    'rule-set:reviewed-cn': *campus_public`n") -and
+                $head.Contains("    - 'RULE-SET,reviewed-cn,fake-ip'`n")) "Changed regional priority for $rules"
+        }
         foreach ($id in $Family) {
             $opt = $options[$id]
             $pick = if ($id -cin $Picks) { $Via } else { $opt.current }

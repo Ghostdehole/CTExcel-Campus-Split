@@ -5,7 +5,7 @@ import json
 from unittest import TestCase
 
 from tools.render import render
-from tools.verify import (ALTIUM_UPDATES, CRITICAL, NI_HOSTS, REGION_PUBLIC, REVIEWED_APPS,
+from tools.verify import (ALTIUM_UPDATES, CRITICAL, NI_HOSTS, PLATFORM_REGIONS, REGION_PUBLIC, REVIEWED_APPS,
                           REVIEWED_FALLBACK, TESTS, WORLD_OWNERS, _lookup, _parse, _regional,
                           _regional_hotspots, _replay, _service_cases, _world_hotspots, verify)
 
@@ -286,7 +286,7 @@ class PublishedServices(TestCase):
                 self.doc["cases"].append(dict(host=host, expect="proxy", scope="endpoint", evidence=row["source"]))
         self.doc["cases"].sort(key=lambda case: case["host"])
 
-    def replay(self, endpoints=None, platforms=(), *, real=(), ni=NI_HOSTS):
+    def replay(self, endpoints=None, platforms=(), *, real=(), ni=NI_HOSTS, inactive=()):
         groups, slots = {}, []
         for key, target in (("internal", "校园网内网"), ("campus", "校园网"),
                             ("roaming", "CTExcel热点"), ("reject", "REJECT")):
@@ -298,10 +298,48 @@ class PublishedServices(TestCase):
         for name, target, payload in platforms:
             groups[name] = dict(behavior="domain", payload=payload)
             slots.append(dict(provider=name, route=target, real=name in real, lookup=False))
+        for name, payload in inactive:
+            groups[name] = dict(behavior="domain", payload=payload)
         groups["network"] = dict(behavior="ipcidr", payload=["192.0.2.0/24"])
         slots.extend([dict(ports=[853], route="CTExcel热点"),
                       dict(provider="network", route="校园网", real=False, lookup=True)])
         return verify(render("test", groups, slots), groups, slots, json.dumps(self.doc), endpoints)
+
+    def test_regional_platforms_arrive_together_and_keep_independent_first_hits(self):
+        domestic, abroad = PLATFORM_REGIONS["pfroborock"]
+        self.assertEqual(set(domestic), {"roborock.cn", "rockrobo.cn", "roborock.com", "rockrobo.com"})
+        local = ("reviewed-cn", "校园网", ["+." + d for d in domestic])
+        robot = ("pfroborock", "CTExcel热点", ["+." + d for d in domestic + abroad])
+        suno = ("pfsuno", "CTExcel热点", ["+.suno.ai", "+.suno.com"])
+        sites = [("geo-geosite-roborock-domain", robot[2]), ("geo-geosite-suno-domain", suno[2])]
+        self.assertNotIn("platform_regions", self.replay())
+        # No version cutoff. A remaining platform, GeoSite or mainland suffix
+        # must expose an incomplete batch even when a whole pair disappears.
+        for rows, optional, missing in [
+            ([suno], sites[1:], "pfroborock"), ([local, robot], sites[:1], "pfsuno"),
+            ([local], [], "pfroborock"), ([], sites[1:], "pfroborock"),
+            ([local, robot, suno], sites[:1], "geo-geosite-suno-domain"),
+        ]:
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, missing):
+                self.replay(platforms=rows, inactive=optional)
+        report = self.replay(platforms=[local, robot, suno], inactive=sites)["platform_regions"]
+        self.assertEqual(report["owners"], {"reviewed-cn": 8, "pfroborock": 14, "pfsuno": 4})
+        self.assertEqual(report["routes"], {"campus": 8, "roaming": 18})
+        self.assertEqual(report["dns"], {"campus_public": 8, "roaming": 18})
+        self.assertEqual(report["fake"], {"fake-ip": 26})
+
+        # Swapping the two slots or moving the entire service breaks the split.
+        for rows, reason in [
+            ([robot, local, suno], "expected first owner reviewed-cn"),
+            ([local, (robot[0], "校园网", robot[2]), suno], "roborock.com.ru"),
+            ([local, (*robot[:2], robot[2][1:]), suno], "Missing active suffix roborock.cn in pfroborock"),
+            ([(*local[:2], ["roborock.cn", *local[2][1:]]), robot, suno], "Missing active suffix roborock.cn"),
+            ([local, robot, ("ai-global", "CTExcel热点", ["suno.ai"]), suno], "expected first owner pfsuno"),
+        ]:
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                self.replay(platforms=rows, inactive=sites)
+        with self.assertRaisesRegex(ValueError, "expected fake-ip"):
+            self.replay(platforms=[local, robot, suno], real={"reviewed-cn"}, inactive=sites)
 
     def test_ni_web_and_update_hosts_need_explicit_region_ownership(self):
         # https://www.ni.com/en/support/downloads/software-products/download.package-manager.html

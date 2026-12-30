@@ -95,6 +95,15 @@ WORLD_OWNERS = {
                      "download.chatboxai.app", "scriptable.app", "web.chatboxai.app"),
                     "pfgoogleregistrytld"),
 }
+# Independent suffix witnesses from the first candidate containing these GeoSites.
+# https://github.com/Ghostdehole/routing-rules/actions/runs/52668167897
+# Only the four mainland suffixes belong to the earlier reviewed-cn rule.
+PLATFORM_REGIONS = {
+    "pfroborock": (("roborock.cn", "roborock.com", "rockrobo.cn", "rockrobo.com"),
+                   ("roborock.com.ru", "roborock.com.tw", "roborock.com.ua", "roborock.jp",
+                    "roborock.sg", "roborock.tw", "rockrobo.net")),
+    "pfsuno": ((), ("suno.ai", "suno.com")),
+}
 
 
 def _split(text, marker):
@@ -492,6 +501,33 @@ def _world_hotspots(program, services):
                 backup_provider=backup, backup_exact=len(cases), owners=dict(Counter(WORLD_OWNERS.values())))
 
 
+def _platform_regions(program, groups):
+    """The two platforms and GeoSites arrived together. Detect the batch by content."""
+    matchers, modes = program[0], dict(program[3])
+    sites = {key: "geo-geosite-" + key[2:] + "-domain" for key in PLATFORM_REGIONS}
+    reviewed = groups.get("reviewed-cn", {}).get("payload", ())
+    if ((set(sites) | set(sites.values())).isdisjoint(groups)
+            and not any(d in reviewed or "+." + d in reviewed for d in PLATFORM_REGIONS["pfroborock"][0])):
+        return
+    cases, owners = {}, {}
+    for platform, (domestic, abroad) in PLATFORM_REGIONS.items():
+        require(platform in matchers, "Missing active platform " + platform)
+        for domain in domestic + abroad:
+            owner = "reviewed-cn" if domain in domestic else platform
+            # The complete service remains selectable behind the regional rule.
+            for key in {platform, owner}:
+                require(key in matchers and domain in matchers[key][1],
+                        f"Missing active suffix {domain} in {key}")
+            require(modes.get(owner) == "fake-ip", f"{domain} expected fake-ip for {owner}")
+            for host in (domain, "regional-test." + domain):
+                owners[host] = owner
+                cases[host] = ("campus", "campus_public") if domain in domestic else ("roaming", "roaming")
+        site = sites[platform]
+        require(site not in matchers and groups.get(site) == groups[platform],
+                "Missing or changed optional GeoSite " + site)
+    return dict(_replay(program, cases, explicit=True, owners=owners), owners=dict(Counter(owners.values())))
+
+
 def _storage_hits(program, groups, services):
     """Check all reviewed accounts on the rendered default plan, not just public samples."""
     samples = STORAGE_WITNESSES.intersection(services)
@@ -548,6 +584,9 @@ def verify(template: str, groups: dict, instructions: list, service_source: str,
     data = json.loads((TESTS / "regional.json").read_bytes())
     report["regional"] = dict(_replay(program, _regional(data), explicit=True),
                               decisions=len(data["decisions"]), boundaries=len(data["boundaries"]))
+    platforms = _platform_regions(program, groups)
+    if platforms:
+        report["platform_regions"] = platforms
     rows = json.loads((TESTS / "cases.json").read_bytes())
     sample = _service_targets(services, rows)
     report["services"] = dict(_replay(program, sample), baseline=len(fixed),
