@@ -93,6 +93,8 @@ GitHub Actions 的部分制品使用 Azure 存储。为防止同一平台的其�
 
 [软件与网站入口](https://github.com/Ghostdehole/routing-rules/blob/main/docs/application-evidence.md)中，52 个公开样本和 3 个 Altium 等待登录与旧版安装接口先匹配 `pfoverseasregion`。下载可能消耗热点流量。另有 9 个应用或测速入口保留原专用组优先级，`pfdomainsworld` 仅作域名备选。查看 `data/checks.json` 的 `regression.regional_hotspots` 和 `regression.world_hotspots` 可分别核对这两项。与 `services` 重合的主机只算一次。
 
+含新版网络服务清单的批次还会核对 26 个 Box 和 Moonlight iOS 测试入口走热点，2 个 Light Ink 入口走校园网和校园公共 DNS。前者计入 `regression.regional_hotspots`，后者见 `regression.network_domestic`。上游给 `app.box.com` 和 `upload.app.box.com` 标注的 `short-links` 是可选过滤，默认仍走热点。
+
 有些主机同时提供多地区页面或仍待核实。对这 9 个主机及未限定方向的观察样本，保留先用热点 DNS、再按 IP 判断的路径。`regression.services.fallback` 列出实际没有命中域名规则的名称。只看最后一条规则无法确定实际出口。
 
 使用 NI Package Manager 或 NI Update Service 时，官网和[厂商列出的软件源及更新主机](https://www.ni.com/en/support/security/configuring-software-and-hardware-firewalls-to-support-national-.html)默认随 `PfOverseasRegion` 走热点。这里共检查 7 个完整主机，下载大型安装包时注意热点流量。学校自建的许可服务器和共享 CDN 保持原有策略。详见[上游主机依据](https://github.com/Ghostdehole/routing-rules/blob/main/docs/application-evidence.md)。

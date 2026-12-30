@@ -5,9 +5,10 @@ import json
 from unittest import TestCase
 
 from tools.render import render
-from tools.verify import (ALTIUM_UPDATES, CRITICAL, NI_HOSTS, PLATFORM_REGIONS, REGION_PUBLIC, REVIEWED_APPS,
-                          REVIEWED_FALLBACK, TESTS, WORLD_OWNERS, _lookup, _parse, _regional,
-                          _regional_hotspots, _replay, _service_cases, _world_hotspots, verify)
+from tools.verify import (ALTIUM_UPDATES, BOX_SHORT_LINKS, CRITICAL, LIGHT_INK, NETWORK_ENTRIES, NI_HOSTS,
+                          PLATFORM_REGIONS, REGION_PUBLIC, REVIEWED_APPS, REVIEWED_FALLBACK, TESTS,
+                          WORLD_OWNERS, _lookup, _network_domestic, _parse, _regional, _regional_hotspots,
+                          _replay, _service_cases, _world_hotspots, verify)
 
 
 class ReplayTests(TestCase):
@@ -157,6 +158,47 @@ class ReplayTests(TestCase):
         changed = [(k, "bootstrap" if k == "pfoverseasregion" else dns) for k, dns in resolvers]
         with self.assertRaisesRegex(ValueError, "first DNS group"):
             _regional_hotspots((groups, routes, changed, filters, default), services, ())
+
+    def test_network_edition_requires_both_regions_and_their_public_witnesses(self):
+        prior = dict.fromkeys(REGION_PUBLIC | REVIEWED_FALLBACK | REVIEWED_APPS, "proxy")
+        self.assertIsNone(_network_domestic(self.regional_program(), prior))
+        # Independently pin the 28 reviewed literals, not the rolling service count.
+        names = NETWORK_ENTRIES | LIGHT_INK
+        self.assertEqual(sha256("\n".join(sorted(names)).encode()).hexdigest(),
+                         "b0a61b29f49cca175ea595eb302edf63f0ae282e3e6251de5fc9005140cef1cb")
+        cases = prior | dict.fromkeys(NETWORK_ENTRIES | BOX_SHORT_LINKS, "proxy") | dict.fromkeys(LIGHT_INK, "direct")
+        self.groups["pfdomesticregion"] = dict(behavior="domain", payload=sorted(LIGHT_INK))
+        self.slots.append(dict(provider="pfdomesticregion", route="校园网", real=False, lookup=False))
+        full = self.regional_program(extra=NETWORK_ENTRIES)
+        result = _network_domestic(full, cases)
+        self.assertEqual((result["routes"], result["dns"], result["fake"], result["exact"]),
+                         ({"campus": 2}, {"campus_public": 2}, {"fake-ip": 2}, 2))
+        self.assertEqual(_regional_hotspots(full, cases, (), network=True)["exact"], 81)
+        for host in names | BOX_SHORT_LINKS:
+            partial = cases.copy()
+            del partial[host]
+            for wrong in (partial, {**cases, host: "observe"}):
+                with self.subTest(host=host), self.assertRaisesRegex(ValueError, host):
+                    _network_domestic(full, wrong)
+        for program, data in [(full, prior), (self.program, cases), (self.program, {**prior, "shadowlaunch.com": "proxy"})]:
+            with self.assertRaises(ValueError):
+                _network_domestic(program, data)
+        for extra in ("+.boxcloud.com", "+.box.com", "+.moonlight-stream.org", "sub.cdn01.boxcdn.net"):
+            with self.assertRaisesRegex(ValueError, "Unexpected regional"):
+                _regional_hotspots(self.regional_program(extra=NETWORK_ENTRIES | {extra}), cases, (), network=True)
+        for host in NETWORK_ENTRIES:
+            with self.subTest(host=host), self.assertRaisesRegex(ValueError, host):
+                _regional_hotspots(self.regional_program(extra=NETWORK_ENTRIES - {host}), cases, (), network=True)
+        for payload in (["+.lightink.zhendong.ltd"], [*LIGHT_INK, "+.zhendong.ltd"],
+                        [*LIGHT_INK, "test.lightink.zhendong.ltd"]):
+            self.groups["pfdomesticregion"]["payload"] = payload
+            with self.assertRaisesRegex(ValueError, "domestic"):
+                _network_domestic(self.regional_program(extra=NETWORK_ENTRIES), cases)
+        for index, wrong in [(1, "CTExcel热点"), (2, "campus_internal"), (3, "real-ip")]:
+            damaged = list(full)
+            damaged[index] = [(k, wrong if k == "pfdomesticregion" else v) for k, v in full[index]]
+            with self.assertRaises(ValueError):
+                _network_domestic(damaged, cases)
 
     def test_regional_boundary_and_exact_review_waivers(self):
         services = dict.fromkeys(REGION_PUBLIC | REVIEWED_FALLBACK, "proxy")
@@ -555,6 +597,23 @@ class PublishedServices(TestCase):
         other["scope"] = "unrelated.test"
         with self.assertRaisesRegex(ValueError, "service scope"):
             _service_cases(json.dumps(self.doc))
+
+    def test_short_links_are_metadata_only_for_two_box_hosts(self):
+        self.assertEqual(BOX_SHORT_LINKS, {"app.box.com", "upload.app.box.com"})
+        for host in BOX_SHORT_LINKS:
+            row = dict(host=host, expect="proxy", scope="origin" if host == "app.box.com" else "endpoint",
+                       evidence=f"https://{host}/", strict_filter="short-links")
+            self.doc["cases"].append(row)
+            self.doc["cases"].sort(key=lambda r: r["host"])
+            self.assertEqual(_service_cases(json.dumps(self.doc))[0][host], "proxy")
+            for change in (dict(expect="observe"), dict(strict_filter="native-apple"), dict(overlay="foreign-stun"),
+                           dict(host="sub." + host), dict(host="api.box.com"), dict(host="other.test")):
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, "Box|optional|network"):
+                    _service_cases(json.dumps(dict(self.doc, cases=[{**row, **change}])))
+            self.targets[host] = "reject"
+            with self.assertRaisesRegex(ValueError, host):
+                self.replay()
+            self.targets.pop(host)
 
     def test_missing_or_redirected_baseline_detected_even_with_a_larger_inventory(self):
         row = next(r for r in self.doc["cases"] if r["host"] == "analytics.zoho.com")

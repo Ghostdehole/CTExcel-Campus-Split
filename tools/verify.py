@@ -80,6 +80,14 @@ REGION_PUBLIC = frozenset("""
 # https://www.altium.com/documentation/knowledge-base/altium-designer/network-requirements-for-altium-designer-installation-and-update
 ALTIUM_UPDATES = frozenset(("actionwait.altium.com", "appregistry.live.altium.com",
                             "vaultinstallation.live.altium.com"))
+# RR policies/precedence.json entry-box-* and entry-moonlight-ios-test, plus
+# policies/mainland-services.json lightink-* (2026-12-30). Replay only.
+NETWORK_ENTRIES = frozenset((
+    "account.box.com", "api.box.com", "upload.box.com", "dl.boxcloud.com", "public.boxcloud.com",
+    *(f"dl{i}.boxcloud.com" for i in range(2, 21)), "cdn01.boxcdn.net", "ios.conntest.moonlight-stream.org",
+))
+LIGHT_INK = frozenset(("lightink.zhendong.ltd", "api.lightink.zhendong.ltd"))
+BOX_SHORT_LINKS = frozenset(("app.box.com", "upload.app.box.com"))
 # These baseline proxy cases may still depend on the address lookup. No
 # inferred hotspot claim and no waiver for their parents or children.
 REVIEWED_FALLBACK = frozenset("""
@@ -320,10 +328,18 @@ def _service_cases(source):
                 and all(isinstance(v, str) and v for v in row.values()), "Invalid public service fields")
         host, want, link, scope = (row[k] for k in ("host", "expect", "evidence", "scope"))
         require(PUBLIC_HOST.fullmatch(host) and want in DIRECTIONS, "Invalid public service: " + host)
-        require(row.get("overlay") in (None, "mesh-tailscale", "apple-metrics", "foreign-stun")
-                and row.get("strict_filter") in (None, "dynamic-hosts", "bypass-strict", "native-apple",
-                                                "native-xiaomi", "native-huawei", "native-tiktok-extended"),
-                "Unknown optional service profile: " + host)
+        if host in BOX_SHORT_LINKS:
+            # This describes an optional RR filter. It never enables an opt-in on campus.
+            require(row.get("strict_filter") == "short-links" and "overlay" not in row and want == "proxy"
+                    and scope == ("origin" if host == "app.box.com" else "endpoint"),
+                    "Invalid optional Box witness: " + host)
+        elif host in NETWORK_ENTRIES or host in LIGHT_INK:
+            require(scope == "endpoint" and row.keys() == required, "Invalid network endpoint: " + host)
+        else:
+            require(row.get("overlay") in (None, "mesh-tailscale", "apple-metrics", "foreign-stun")
+                    and row.get("strict_filter") in (None, "dynamic-hosts", "bypass-strict", "native-apple",
+                                                    "native-xiaomi", "native-huawei", "native-tiktok-extended"),
+                    "Unknown optional service profile: " + host)
         url = urlsplit(link)
         require(url.scheme == "https" and url.hostname and url.netloc == url.hostname
                 and not any(c.isspace() for c in link), "Invalid public service evidence: " + host)
@@ -452,11 +468,36 @@ def _ni_hotspots(program):
     return report
 
 
-def _regional_hotspots(program, services, fallback):
+def _network_domestic(program, services):
+    """Recognize the paired edition from either its public cases or its rendered providers."""
+    matchers = program[0]
+    abroad, local = "pfoverseasregion", "pfdomesticregion"
+    required = NETWORK_ENTRIES | LIGHT_INK | BOX_SHORT_LINKS
+    if (required | {"shadowlaunch.com", "stun.moonlight-stream.org"}).isdisjoint(services) and all(
+            hosts.isdisjoint(terms) for name, hosts in ((abroad, NETWORK_ENTRIES), (local, LIGHT_INK))
+            for terms in matchers.get(name, ())[:2]):
+        return
+    changed = sorted(h for h in required if services.get(h) != ("direct" if h in LIGHT_INK else "proxy"))
+    require(not changed, "Missing or redirected network witnesses: " + ", ".join(changed))
+    require(REVIEWED_APPS <= services.keys(), "Missing reviewed app inventory in network edition")
+    require(local in matchers and dict(program[3]).get(local) == "fake-ip", "Expected fake-ip for " + local)
+    exact, suffix, _ = matchers[local]
+    missing = sorted(LIGHT_INK - exact)
+    require(not missing, "Missing exact domestic entries: " + ", ".join(missing))
+    children = tuple("." + h for h in LIGHT_INK)
+    require(not any(h.endswith(children) for h in exact - LIGHT_INK)
+            and not any(s.endswith(children) or any(h == s or h.endswith("." + s) for h in LIGHT_INK)
+                        for s in suffix), "Unexpected Light Ink domestic coverage")
+    cases = dict.fromkeys(LIGHT_INK, ("campus", "campus_public"))
+    return dict(_replay(program, cases, explicit=True, owners=dict.fromkeys(cases, local)), exact=len(cases))
+
+
+def _regional_hotspots(program, services, fallback, *, network=False):
     """Check the reviewed recovery independently of the template's final MATCH."""
-    changed = sorted(h for h in REGION_PUBLIC | REVIEWED_FALLBACK if services.get(h) != "proxy")
+    public = REGION_PUBLIC | NETWORK_ENTRIES if network else REGION_PUBLIC
+    changed = sorted(h for h in public | REVIEWED_FALLBACK if services.get(h) != "proxy")
     require(not changed, "Missing or redirected regional witnesses: " + ", ".join(changed))
-    approved = REGION_PUBLIC | ALTIUM_UPDATES
+    approved = public | ALTIUM_UPDATES
     report = _exact_hotspots(program, dict.fromkeys(approved, {"default": "PfOverseasRegion"}))
     exact, suffix, _ = program[0]["pfoverseasregion"]
     # A literal can coexist with a broader suffix. Limit this boundary to the
@@ -473,7 +514,7 @@ def _regional_hotspots(program, services, fallback):
     require(not broad, "Unexpected regional suffix in PfOverseasRegion: " + ", ".join(broad))
     missing = sorted(h for h in fallback if services[h] != "observe" and h not in REVIEWED_FALLBACK)
     require(not missing, "Unreviewed public service address fallback: " + ", ".join(missing))
-    return dict(report, public=len(REGION_PUBLIC), additional=len(ALTIUM_UPDATES))
+    return dict(report, public=len(public), additional=len(ALTIUM_UPDATES))
 
 
 def _world_hotspots(program, services):
@@ -597,10 +638,14 @@ def verify(template: str, groups: dict, instructions: list, service_source: str,
     # Only three of the seven NI hosts occur in the older public baseline.
     # All seven require literal, first-hit routing before the IP lookup.
     report["ni"] = _ni_hotspots(program)
+    domestic = _network_domestic(program, services)
+    if domestic:
+        report["network_domestic"] = domestic
     # app_bindings has already checked the complete modern declaration. The
     # older public release and small standalone fixtures lack those markers.
     if REVIEWED_APPS <= services.keys():
-        report["regional_hotspots"] = _regional_hotspots(program, services, report["services"]["fallback"])
+        report["regional_hotspots"] = _regional_hotspots(program, services, report["services"]["fallback"],
+                                                        network=bool(domestic))
         report["world_hotspots"] = _world_hotspots(program, services)
     _storage_hits(program, groups, services)
     resolvers = {"campus": "campus_public", "internal": "campus_internal", "roaming": "roaming"}
