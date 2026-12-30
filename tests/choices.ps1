@@ -258,9 +258,54 @@ function Test-ChoiceCopilot {
     Write-Host "Copilot choices - $passed accepted, $blocked conflicts rejected"
 }
 
+# Compare the emitted typed conditions, including classical DOMAIN-REGEX
+# siblings. Provider names do not determine behavior after storage projection.
+function Add-AppChoiceProvider([string]$Key, [string]$Body, $Terms) {
+    $lines = $Body.Split([char]10)
+    Assert-Choice ($lines.Count -ge 6 -and $lines[0] -ceq "  ${Key}:" -and $lines[1] -ceq '    type: inline' -and
+        $lines[3] -ceq '    payload:' -and $lines[-1] -ceq '') "Invalid inline app provider $Key"
+    if ($lines[2] -ceq '    behavior: domain') {
+        $kind = 'domain'
+        $format = "^      - '(?:\+\.)?[a-z0-9_-]+(?:\.[a-z0-9_-]+)*'$"
+    } elseif ($lines[2] -ceq '    behavior: classical') {
+        $kind = 'classical'
+        $format = "^      - 'DOMAIN-REGEX,[^,'\r\n]+'$"
+    } else {
+        throw "$caseName - Unsupported app provider $Key"
+    }
+    for ($n = 4; $n -lt $lines.Count - 1; $n++) {
+        $line = $lines[$n]
+        Assert-Choice ($line -cmatch $format) "Invalid $kind app condition in $Key"
+        Assert-Choice ($Terms.Add("$kind|$line")) "Duplicate $kind app condition in $Key"
+    }
+}
+
 function Test-ChoiceAppOverlaps {
     $checks = ConvertFrom-CTExcelJson (Read-CTExcelFile (Join-Path $Root 'data\checks.json') 16MB)
     if ($null -eq $checks.regression.app_endpoints) { return }
+
+    # Negative controls for the provider reader, which must never skip a
+    # non-domain rule or collapse an expression into a literal domain.
+    $sample = "  sample:`n    type: inline`n    behavior: classical`n    payload:`n      - 'DOMAIN-REGEX,^a\.test$'`n"
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    Add-AppChoiceProvider 'sample' $sample $seen
+    Assert-Choice ($seen.Count -eq 1 -and $seen.Contains("classical|      - 'DOMAIN-REGEX,^a\.test$'")) 'Lost app expression'
+    foreach ($invalid in @(
+        $sample.Replace('classical','ipcidr')
+        $sample.Replace('classical','unknown')
+        $sample.Replace('classical','domain')
+        $sample.Replace('DOMAIN-REGEX','DOMAIN-SUFFIX')
+        $sample.Replace('^a\.test$','')
+        ($sample + "      - 'IP-CIDR,192.0.2.0/24'`n")
+    )) {
+        $terms = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        try { Add-AppChoiceProvider 'sample' $invalid $terms }
+        catch {
+            if ($_.Exception.Message -notmatch 'Unsupported app provider|Invalid (domain|classical) app condition') { throw }
+            continue
+        }
+        throw 'Unexpected app matcher accepted'
+    }
 
     # Only these reviewed services have both an original GeoSite and an
     # expanded platform. Never infer a relationship from a shared suffix.
@@ -297,10 +342,7 @@ function Test-ChoiceAppOverlaps {
             $part = $original[$key]
             Assert-Choice ($null -ne $part) "Missing provider $key for $Id"
             $body = $template.Substring($part.Start,$part.Size)
-            Assert-Choice ($body.Contains("    behavior: domain`n")) "Review non-domain app provider $key"
-            foreach ($line in $body.Split([char]10)) {
-                if ($line.StartsWith("      - '")) { [void]$terms.Add($line) }
-            }
+            Add-AppChoiceProvider $key $body $terms
         }
         Assert-Choice ($terms.Count -gt 0) "Missing app domains for $Id"
         return ,$terms
@@ -342,6 +384,13 @@ function Test-ChoiceAppOverlaps {
         foreach ($id in $family) {
             $payload[$id] = Get-AppChoiceTerms $id
             Assert-Choice ($payload[$id].IsSubsetOf($payload[$owner])) "Review changed relationship $owner / $id"
+            if ($id -clike 'geosite-*') {
+                foreach ($term in $payload[$owner]) {
+                    if ($term.StartsWith('classical|')) {
+                        Assert-Choice ($payload[$id].Contains($term)) "Missing shared app expression for $owner / $id"
+                    }
+                }
+            }
         }
         for ($i = 0; $i -lt $family.Count; $i++) {
             $left = $family[$i]
